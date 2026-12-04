@@ -151,6 +151,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 | 초대 메일 상태 | 초대 직후 상세로 이동해 `invitationDelivery`를 보여준다. 실패·확인 불가면 목록에도 표시하고 상세에서 재발급을 안내한다. mock은 Mock 패널의 발송 결과(접수·실패·확인 불가)에 따라 잠시 `pending` 뒤 확정된다. |
 | 초대 상태 표시 | 목록은 "초대 중"과 "재발급 필요"만, 상세는 링크 발급·만료 시각, 만료됨, 쓸 수 있는 링크 없음(사용·폐기), 초대한 관리자를 보여준다. |
 | 권한 요약 (상세) | 보유 역할의 권한을 합친 목록(`permissionsOf`). OWNER만 있으면 운영 업무에 SUPERADMIN이 필요하다고 안내한다. |
+| 역할 이력 (상세) | 역할 부여·해제를 사건으로 펼쳐 최신순 타임라인으로 보여준다(누가·언제, 현재 보유 표시). 최초 OWNER처럼 부여자가 없으면 "초기 설정·시스템". 재부여는 새 이력으로 쌓인다. |
 | 목록 | 관리자 수가 적다고 보고 모든 페이지를 이어 받는다. 등록 시각 → 이메일 순. |
 
 ## 신고·노출 제한 화면에서 정한 프로토타입 가정
@@ -179,6 +180,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **장소 사진**: 최대 5장, 첫 번째가 대표. `POST /place-photo-uploads`로 업로드 주소를 받아 원본을 보내고(mock은 전송을 흉내 냄), `GET /place-photo-uploads/{uploadId}`를 조회해 `ready`가 되면 목록에 넣는다. 저장은 `photos: [{ photoId } | { uploadId, source? }]`, 생략하면 유지·`[]`는 모두 제거. 출처는 새 사진에만 선택 입력. 준비 안 됨·소비·만료 업로드는 `409 PLACE_PHOTO_UPLOAD_UNAVAILABLE`로 사진 목록에 오류를 보여준다. 응답 사진은 `{ id, url, source }`.
 - **초대 메일 발송 상태**: 초대는 `201 AdminAccountSummary`, 재발급은 `202 { invitationDelivery }`. `invitationDelivery.status`(`pending`·`accepted`·`failed`·`unknown`)와 갱신 시각을 보여주고, `pending` 동안 목록·상세를 1.5초마다 다시 읽는다. `accepted`는 발송 서비스가 접수했다는 뜻이다.
 - **공통 오류 `details`**: `ApiError.details`로 오류별 부가 값을 받는다.
+- **관리자 계정 상세**: `GET /admins/{adminId}` → `AdminAccountDetail`(`activatedAt`, `invitationIssuedBy { id, email }`).
 - **링크 사전 확인**: `POST /auth/link-validations { purpose, token }` → `200 { expiresAt, email? }`, 쓸 수 없으면 `404 LINK_INVALID`. 링크를 소비하지 않고 발급자의 현재 초대 권한까지 확인한다.
 
 ### 확정이 필요해 mock 동작을 유지함
@@ -194,7 +196,8 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **목록 전체 개수**: 홈 요약 숫자를 위해 지금은 페이지를 모두 받아 센다. 페이지 응답의 `totalCount`나 운영 요약 API가 있으면 좋다.
 
 - **인증 링크**: 비밀번호 재설정 요청 한도와 `429` 처리.
-- **관리자 계정**: `GET /admins/{adminId}`, 활성화 시각·초대 발급자, 목록의 초대 링크 발급·만료 시각(`invitation`), 역할 없이 초대할 수 있는지.
+- **관리자 계정**: 목록의 초대 링크 발급·만료 시각(`invitation`), 역할 없이 초대할 수 있는지.
+- **역할 이력** (제안 `GET /admins/{adminId}/role-assignments`): `admin_role_assignments`와 같은 구조(`roleCode`, `grantedAt`, `grantedBy`, `revokedAt`, `revokedBy`), 최근 부여 순, 계정의 전체 이력. decisions.md의 "역할 이력 표시"(제공 여부·조회 범위) 결정에 쓴다.
 - **분류 사용 수**: 저장 전 영향 범위를 보여주는 `placeCount`·`primaryPlaceCount`(mock만 제공. 없으면 서버 409로만 안내된다).
 - **장소 목록·수정**: 관리 목록의 `lotAddress`·`region`·대표 `photo`, 동시 수정 방지 버전 확인, 영업 상태가 실제로 바뀔 때 확인 출처·시각 검증 기준. 버전 충돌 시에는 입력 내용을 보존하고 최신 장소 정보를 다시 보여주는 흐름을 제안한다.
 - **카테고리 목록 페이지**: 확정 계약대로 `nextCursor`를 따라 모든 페이지를 이어 받아 선택 목록을 만든다.
