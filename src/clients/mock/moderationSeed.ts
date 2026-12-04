@@ -31,6 +31,8 @@ const P = {
 const C = {
   spamPost: id('31000000', 1),
   okPost: id('31000000', 2),
+  // 오래전에 신고된 게시글: 보관 기한 임박 사례
+  oldPost: id('31000000', 3),
   rudeReview: id('32000000', 1),
   spamReview: id('32000000', 2),
 };
@@ -111,6 +113,16 @@ export function seedModeration(
       placeId: place(9),
       text: '여기 최고! 할인코드 DEAL50 입력하면 50% 할인',
       rating: 5,
+      version: 1,
+      deleted: false,
+    },
+    {
+      type: 'post',
+      id: C.oldPost,
+      ownerProfileId: P.minWeekend,
+      placeId: place(7),
+      text: '주말 플리마켓 참가자 모집합니다. 참가비는 계좌로 보내 주세요.',
+      rating: null,
       version: 1,
       deleted: false,
     },
@@ -205,6 +217,15 @@ export function seedModeration(
       content: { placeId: place(5), text: '주말 서울숲 산책. 은행나무가 한창이에요.' },
       photos: [{ id: id('34000000', 4), url: evidencePhoto('증빙 사진 1 · 산책길', 90) }],
     },
+    {
+      id: S(9),
+      targetType: 'post',
+      targetId: C.oldPost,
+      version: 1,
+      capturedAt: at(86),
+      content: { placeId: place(7), text: '주말 플리마켓 참가자 모집합니다. 참가비는 계좌로 보내 주세요.' },
+      photos: [],
+    },
   ];
 
   const R = (n: number) => id('35000000', n);
@@ -240,6 +261,9 @@ export function seedModeration(
     report(11, 7, 'min', 'rude', 'harassment', at(11), '직원을 비하하는 표현이 있어요.'),
     report(12, 7, 'slow', 'rude', 'harassment', at(10, 12)),
     report(13, 8, 'rude', 'slow', 'other', at(0, 6), '광고 같아요.'),
+    // 보관 기한(접수 후 90일)이 임박한 신고
+    report(14, 9, 'jiyoon', 'minWeekend', 'spam', at(86), '참가비를 개인 계좌로 받는 게 이상해요.'),
+    report(15, 9, 'soom', 'minWeekend', 'other', at(80)),
   ];
 
   const A = (n: number) => id('36000000', n);

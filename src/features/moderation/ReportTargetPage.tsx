@@ -23,7 +23,9 @@ import {
   actionPath,
   targetPath,
 } from './parts';
+import { latestRetention } from '../../domain/retention';
 import { useReportTarget, useReports, useSnapshots, useTargetActions } from './queries';
+import { RetentionLabel } from './Retention';
 
 /** 신고 대상: 연결된 신고, 버전별 증빙, 조치 이력. 여기서 조치를 작성한다. */
 export function ReportTargetPage() {
@@ -153,6 +155,18 @@ function TargetDetail({ target }: { target: ReportTargetDetail }) {
                 .map((snapshot) => (
                   <Box key={snapshot.id} pb="md" style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
                     <SnapshotView snapshot={snapshot} />
+                    <Group gap="xs" mt="xs">
+                      <Text size="xs" c="dimmed">
+                        증빙 보관
+                      </Text>
+                      {/* 증빙은 이 버전을 신고한 보존 신고 중 가장 늦은 기한까지 남는다. */}
+                      <RetentionLabel
+                        retainUntil={latestRetention(
+                          (reports.data ?? []).filter((r) => r.snapshotId === snapshot.id).map((r) => r.retainUntil),
+                        )}
+                        compact
+                      />
+                    </Group>
                   </Box>
                 ))}
             </Stack>
@@ -192,6 +206,7 @@ function ReportTable({
             <Table.Th>사유</Table.Th>
             {snapshotVersion && <Table.Th>신고 당시 버전</Table.Th>}
             <Table.Th>접수</Table.Th>
+            <Table.Th>보관</Table.Th>
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -222,6 +237,9 @@ function ReportTable({
                 </Table.Td>
               )}
               <Table.Td>{formatDateTime(report.createdAt)}</Table.Td>
+              <Table.Td>
+                <RetentionLabel retainUntil={report.retainUntil} compact />
+              </Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>

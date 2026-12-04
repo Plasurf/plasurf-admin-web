@@ -26,3 +26,15 @@ export function fromKstInput(value: string): string | null {
   const ms = Date.parse(`${value}:00+09:00`);
   return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 }
+
+const dateOnly = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** 한국 날짜만 (예: 2027. 03. 01.) */
+export function formatDate(iso: string | null): string {
+  return iso ? dateOnly.format(new Date(iso)) : '';
+}

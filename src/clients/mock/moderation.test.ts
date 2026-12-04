@@ -154,3 +154,48 @@ describe('mock 노출 제한·해제', () => {
     expect((await failure(backend.moderation.listTargets())).status).toBe(403);
   });
 });
+
+describe('mock 보관 기한 (제안 필드)', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
+
+  it('신고는 접수 후 90일', async () => {
+    const backend = await signedIn();
+    const fake = target(backend, 'plasurf.official');
+    const [report] = (await backend.moderation.listReports({ targetType: 'profile', targetId: fake })).items;
+    expect(days(report!.createdAt, report!.retainUntil!)).toBe(90);
+  });
+
+  it('적용 중인 제한의 근거 신고는 기한이 정해지지 않는다(null)', async () => {
+    const backend = await signedIn();
+    const [active] = (await backend.moderation.listActions({ activeOnly: true })).items;
+    expect(active!.retainUntil).toBeNull();
+    const linked = await backend.moderation.getReport(active!.reportIds[0]!);
+    expect(linked.retainUntil).toBeNull();
+  });
+
+  it('종료된 제한의 근거 신고는 제한 종료 후 90일까지 늘어나고, 해제 기록도 같은 기한', async () => {
+    const backend = await signedIn();
+    const rude = backend
+      .getState()
+      .contents.find((c) => c.type === 'review' && c.ownerProfileId === target(backend, 'angry.foodie'))!;
+    const history = (await backend.moderation.listActions({ targetType: 'review', targetId: rude.id })).items;
+    const restrict = history.find((a) => a.actionType === 'restrictVisibility')!;
+    const release = history.find((a) => a.actionType === 'releaseVisibility')!;
+    expect(days(restrict.endedAt!, restrict.retainUntil!)).toBe(90);
+    expect(release.retainUntil).toBe(restrict.retainUntil);
+
+    const linked = await backend.moderation.getReport(restrict.reportIds[0]!);
+    expect(linked.retainUntil).toBe(restrict.retainUntil);
+    expect(days(linked.createdAt, linked.retainUntil!)).toBeGreaterThan(90);
+  });
+
+  it('대상의 다음 파기 시각은 가장 먼저 파기될 신고 기준', async () => {
+    const backend = await signedIn();
+    const { items } = await backend.moderation.listTargets({ limit: 100 });
+    const old = items.find((t) => t.preview.excerpt?.includes('플리마켓'))!;
+    const reports = (await backend.moderation.listReports({ targetType: old.targetType, targetId: old.targetId }))
+      .items;
+    expect(old.nextPurgeAt).toBe(reports.map((r) => r.retainUntil!).sort()[0]);
+  });
+});

@@ -26,6 +26,8 @@ export interface AdminReportSummary {
   reason: ReportReason;
   createdAt: string;
   snapshotId: string;
+  /** 제안: 실제 파기 예정 시각(접수 후 90일 + 연결된 조치의 기한). 적용 중인 제한의 근거면 null */
+  retainUntil: string | null;
 }
 
 export interface AdminReportDetail extends AdminReportSummary {
@@ -71,6 +73,8 @@ export interface ModerationAction {
   createdAt: string;
   endedAt: string | null;
   active: boolean;
+  /** 제안: 조치 기록의 보관 기한. 적용 중인 제한은 null, 해제 기록은 해제한 제한과 같다. */
+  retainUntil: string | null;
 }
 
 export interface CreateModerationActionInput {
@@ -105,6 +109,8 @@ export interface ReportTargetSummary {
   latestReportedAt: string;
   /** 현재 적용 중인 노출 제한 ID */
   activeRestrictionId: string | null;
+  /** 제안: 이 대상의 신고 중 가장 먼저 파기될 시각. 모두 적용 중인 제한의 근거면 null */
+  nextPurgeAt: string | null;
 }
 
 /** GET /report-targets/{targetType}/{targetId} (제안): 대상의 현재 상태까지 */

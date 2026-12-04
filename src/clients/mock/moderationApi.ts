@@ -14,6 +14,7 @@ import {
   type ReportTargetType,
   type SnapshotContent,
 } from '../../domain/moderation';
+import { RETENTION_DAYS, latestRetention } from '../../domain/retention';
 import { normalizeText, textLength } from '../../domain/text';
 import { ApiError, type ApiFieldError } from '../errors';
 import type { PageParams } from '../ports/common';
@@ -33,6 +34,22 @@ function snapshotOf(state: MockState, report: MockReport): MockReportSnapshot {
   return state.snapshots.find((s) => s.id === report.snapshotId)!;
 }
 
+const RETENTION_MS = RETENTION_DAYS * 24 * 60 * 60 * 1000;
+const addRetention = (iso: string) => new Date(Date.parse(iso) + RETENTION_MS).toISOString();
+
+/** 조치 기록의 보관 기한: 적용 중인 제한은 null, 종료된 제한은 종료 후 90일, 해제 기록은 해제한 제한과 같다. */
+function actionRetainUntil(state: MockState, action: MockModerationAction): string | null {
+  if (action.actionType === 'restrictVisibility') return action.endedAt ? addRetention(action.endedAt) : null;
+  const original = state.moderationActions.find((a) => a.id === action.reversesActionId);
+  return original ? actionRetainUntil(state, original) : addRetention(action.createdAt);
+}
+
+/** 신고의 실제 파기 시각: 접수 후 90일과 근거로 연결된 조치의 기한 중 늦은 쪽. 적용 중인 제한의 근거면 null */
+function reportRetainUntil(state: MockState, report: MockReport): string | null {
+  const linked = state.moderationActions.filter((a) => a.reportIds.includes(report.id));
+  return latestRetention([addRetention(report.createdAt), ...linked.map((a) => actionRetainUntil(state, a))]);
+}
+
 function toReportSummary(state: MockState, report: MockReport): AdminReportSummary {
   const snapshot = snapshotOf(state, report);
   return {
@@ -42,13 +59,18 @@ function toReportSummary(state: MockState, report: MockReport): AdminReportSumma
     reason: report.reason,
     createdAt: report.createdAt,
     snapshotId: report.snapshotId,
+    retainUntil: reportRetainUntil(state, report),
   };
 }
 
-function toAction(action: MockModerationAction): ModerationAction {
+function toAction(state: MockState, action: MockModerationAction): ModerationAction {
   const { actorAdminId: _actor, ...rest } = action;
   void _actor;
-  return { ...rest, active: action.actionType === 'restrictVisibility' && !action.endedAt };
+  return {
+    ...rest,
+    active: action.actionType === 'restrictVisibility' && !action.endedAt,
+    retainUntil: actionRetainUntil(state, action),
+  };
 }
 
 /** 대상의 현재 소유 프로필과 존재 여부 */
@@ -114,6 +136,11 @@ function targetSummaries(state: MockState): ReportTargetSummary[] {
         .sort()
         .at(-1)!,
       activeRestrictionId: active?.id ?? null,
+      nextPurgeAt:
+        group.reports
+          .map((r) => reportRetainUntil(state, r))
+          .filter((v): v is string => v !== null)
+          .sort()[0] ?? null,
     };
   });
 }
@@ -222,13 +249,13 @@ export function createModerationApi(store: MockStore) {
       if (!params.activeOnly && !(params.targetType && params.targetId)) {
         throw invalid([{ field: 'targetId', code: 'REQUIRED' }]);
       }
-      const items = store
-        .getState()
-        .moderationActions.filter((a) => !params.targetType || a.targetType === params.targetType)
+      const state = store.getState();
+      const items = state.moderationActions
+        .filter((a) => !params.targetType || a.targetType === params.targetType)
         .filter((a) => !params.targetId || a.targetId === params.targetId)
         .filter((a) => !params.activeOnly || (a.actionType === 'restrictVisibility' && !a.endedAt))
         .sort(byNewest)
-        .map(toAction);
+        .map((a) => toAction(state, a));
       return paginate(items, params, 50);
     },
 
@@ -289,7 +316,7 @@ export function createModerationApi(store: MockStore) {
         store.update((draft) => {
           draft.moderationActions.push(action);
         });
-        return toAction(action);
+        return toAction(store.getState(), action);
       }
 
       // 해제: 같은 대상의 현재 유효한 제한을 가리켜야 한다.
@@ -309,7 +336,7 @@ export function createModerationApi(store: MockStore) {
         draft.moderationActions.find((a) => a.id === original.id)!.endedAt = action.createdAt;
         draft.moderationActions.push(action);
       });
-      return toAction(action);
+      return toAction(store.getState(), action);
     },
   };
 }

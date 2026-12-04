@@ -11,7 +11,9 @@ import {
   type ReportTargetType,
 } from '../../domain/moderation';
 import { ReasonBadge, RestrictionBadge, TargetTypeBadge, targetPath } from './parts';
+import { retentionState } from '../../domain/retention';
 import { useReportTargets, useReports } from './queries';
+import { RetentionLabel } from './Retention';
 
 /** 대상별로 묶은 신고 목록(제안 API). 행을 펼치면 그 대상의 신고가 나오고, 신고를 누르면 신고 내용으로 간다. */
 export function ReportTargetsTab() {
@@ -125,7 +127,13 @@ export function ReportTargetsTab() {
                           <Text size="sm">{formatDateTime(target.latestReportedAt)}</Text>
                         </Table.Td>
                         <Table.Td>
-                          <RestrictionBadge restricted={!!target.activeRestrictionId} />
+                          <Stack gap={4} align="flex-start">
+                            <RestrictionBadge restricted={!!target.activeRestrictionId} />
+                            {/* 14일 안에 파기될 신고가 있으면 알린다(증빙이 사라지기 전에 판단하도록). */}
+                            {target.nextPurgeAt && retentionState(target.nextPurgeAt).kind !== 'scheduled' && (
+                              <RetentionLabel retainUntil={target.nextPurgeAt} compact />
+                            )}
+                          </Stack>
                         </Table.Td>
                       </Table.Tr>
                       {open && (
@@ -181,6 +189,7 @@ function TargetReports({ target }: { target: ReportTargetSummary }) {
           <Group gap="sm">
             <ReasonBadge reason={report.reason} />
             <Text size="sm">{formatDateTime(report.createdAt)} 접수</Text>
+            <RetentionLabel retainUntil={report.retainUntil} compact />
           </Group>
           <Text size="xs" c="brand">
             신고 내용 보기

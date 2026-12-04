@@ -9,6 +9,7 @@ import { shortId } from '../../domain/moderation';
 import { useCurrentSession } from '../auth/session';
 import { ActionHistory, Field, ReasonBadge, Section, SnapshotView, actionPath } from './parts';
 import { useReport, useReportTarget, useSnapshot, useTargetActions } from './queries';
+import { RetentionLabel } from './Retention';
 import { TargetCard } from './TargetCard';
 import { Link } from 'react-router';
 
@@ -86,6 +87,12 @@ function ReportDetail({ report }: { report: NonNullable<ReturnType<typeof useRep
               </Text>
             </Field>
           </SimpleGrid>
+          <Field label="보관 기한">
+            <RetentionLabel retainUntil={report.retainUntil} />
+            <Text size="xs" c="dimmed" mt={2}>
+              접수 후 90일 보관합니다. 조치의 근거로 연결되면 그 조치 기록의 보관 기한까지 늘어납니다.
+            </Text>
+          </Field>
           <Field label="추가 설명">
             {report.description ? (
               <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>

@@ -3,8 +3,8 @@ import { login } from './helpers';
 
 test('SUPERADMIN 홈: 운영 요약 숫자와 최근 신고 대상, 누르면 해당 목록으로 간다', async ({ page }) => {
   await login(page, '/');
-  // seed: 신고 대상 6곳 중 1곳 제한 중, 휴업 장소 1곳
-  await expect(page.getByTestId('stat-제한 없는 신고 대상')).toHaveText('5');
+  // seed: 신고 대상 7곳 중 1곳 제한 중, 휴업 장소 1곳
+  await expect(page.getByTestId('stat-제한 없는 신고 대상')).toHaveText('6');
   await expect(page.getByTestId('stat-적용 중인 제한')).toHaveText('1');
   await expect(page.getByTestId('stat-휴업 장소')).toHaveText('1');
   await expect(page.getByTestId('stat-확인할 초대')).toHaveText('0');

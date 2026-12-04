@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Badge, Box, Group, Image, Paper, SimpleGrid, Stack, Text, Timeline, Title } from '@mantine/core';
 import { IconLock, IconLockOpen } from '@tabler/icons-react';
-import { formatDateTime } from '../../components/format';
+import { formatDate, formatDateTime } from '../../components/format';
 import { PlaceName } from './PlaceName';
 import {
   REPORT_REASON_LABELS,
@@ -193,6 +193,7 @@ export function ActionHistory({
             <Text size="xs" c="dimmed" mt={4}>
               {formatDateTime(action.createdAt)}
               {action.reportIds.length > 0 && ` · 근거 신고 ${action.reportIds.length}건`}
+              {action.retainUntil && ` · 기록은 ${formatDate(action.retainUntil)}까지 보관`}
             </Text>
             {action.reportIds.length > 0 && (
               <Group gap={4} mt={4}>
