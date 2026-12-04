@@ -101,7 +101,13 @@ export function PlacePhotosField({
         const result = await check.mutateAsync(uploadId);
         if (result.status === 'ready' && result.previewUrl) {
           updatePending(key, null);
-          onChange([...photosRef.current, { kind: 'new', uploadId, url: result.previewUrl, source: '' }]);
+          // 여러 장이 거의 동시에 끝나도 서로 덮어쓰지 않게, 렌더를 기다리지 않고 ref를 바로 갱신한다.
+          const next: FormPhoto[] = [
+            ...photosRef.current,
+            { kind: 'new', uploadId, url: result.previewUrl, source: '' },
+          ];
+          photosRef.current = next;
+          onChange(next);
           return;
         }
         if (result.status === 'failed') return fail(key, result.errorCode ?? 'PROCESSING_FAILED');
