@@ -1,0 +1,345 @@
+import type { AdminSession, RoleCode } from '../../domain/admin';
+import { checkPasswordLength } from '../../domain/password';
+import { hasPermission, type Permission } from '../../domain/permissions';
+import { ApiError } from '../errors';
+import type {
+  MockAdminRecord,
+  MockSessionRecord,
+  MockState,
+  MockStore,
+  MockTokenPurpose,
+  MockTokenRecord,
+} from './store';
+
+/** 모든 mock 계정의 공통 비밀번호 (15자 이상) */
+export const MOCK_PASSWORD = 'plasurf admin 2026';
+
+/** 서버의 흔한·유출 비밀번호 목록을 흉내 낸다. */
+export const MOCK_COMMON_PASSWORDS = ['123456789012345', 'password1234567', 'qwertyuiopasdfg', 'aaaaaaaaaaaaaaa'];
+
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+/** 링크 만료 시간은 미정(design/api/decisions.md). 프로토타입 임시값 */
+const TOKEN_TTL_MS: Record<MockTokenPurpose, number> = {
+  INVITATION: 72 * 60 * 60 * 1000,
+  PASSWORD_RESET: 30 * 60 * 1000,
+};
+/** 이 횟수만큼 연속 실패하면 대기 시작. 이후 실패마다 대기시간을 두 배로 늘린다. */
+const FREE_FAILURES = 5;
+const BASE_LOCK_MS = 30_000;
+const MAX_LOCK_MS = 15 * 60_000;
+
+const OWNER_ID = '00000000-0000-4000-8000-000000000001';
+const SUPER_ID = '00000000-0000-4000-8000-000000000002';
+const INVITED_ID = '00000000-0000-4000-8000-000000000003';
+
+export function isUnused(token: MockTokenRecord) {
+  return !token.consumedAt && !token.revokedAt;
+}
+
+/** 토큰 발급: 같은 계정·용도의 미사용 링크를 폐기하고 새 링크와 메일을 등록한다. */
+/** 반환값: 메일 발송 접수 여부 (발송 실패 장애 주입 시 false) */
+export function issueToken(
+  draft: MockState,
+  now: number,
+  adminId: string,
+  purpose: MockTokenPurpose,
+  issuedByAdminId: string | null,
+): boolean {
+  const admin = draft.admins.find((a) => a.id === adminId);
+  if (!admin) return false;
+  const iso = (ms: number) => new Date(ms).toISOString();
+  for (const token of draft.tokens) {
+    if (token.adminId === adminId && token.purpose === purpose && isUnused(token)) token.revokedAt = iso(now);
+  }
+  const token: MockTokenRecord = {
+    id: crypto.randomUUID(),
+    token: crypto.randomUUID().replaceAll('-', ''),
+    adminId,
+    purpose,
+    issuedByAdminId,
+    issuedAt: iso(now),
+    expiresAt: iso(now + TOKEN_TTL_MS[purpose]),
+    consumedAt: null,
+    revokedAt: null,
+  };
+  draft.tokens.push(token);
+  // 발송 서비스의 접수 결과는 조금 뒤에 확정된다. 확인 시한 안에 답이 없으면 unknown.
+  const outcome = draft.emailDeliveryOutcome;
+  if (purpose === 'INVITATION') {
+    admin.invitationDelivery = { requestedAt: iso(now), outcome, resolveAt: iso(now + DELIVERY_RESOLVE_MS[outcome]) };
+  }
+  // 발송이 실패해도 링크와 계정은 남는다. 메일만 나가지 않는다.
+  if (outcome === 'failed') return false;
+  draft.outbox.push({ id: crypto.randomUUID(), to: admin.email, tokenId: token.id, sentAt: iso(now) });
+  return true;
+}
+
+/** 접수 결과가 확정되기까지 걸리는 시간 (mock) */
+const DELIVERY_RESOLVE_MS = { accepted: 2_000, failed: 1_500, unknown: 6_000 } as const;
+
+/** 초대 메일 발송 상태 응답 */
+export function invitationDeliveryView(admin: MockAdminRecord, now: number) {
+  const delivery = admin.invitationDelivery;
+  if (!delivery) return null;
+  return Date.parse(delivery.resolveAt) > now
+    ? { status: 'pending' as const, updatedAt: delivery.requestedAt }
+    : { status: delivery.outcome, updatedAt: delivery.resolveAt };
+}
+
+/** 역할을 바꾼 뒤 호출한다. 초대 권한을 잃은 관리자가 보낸 미사용 초대 링크를 폐기한다. */
+export function applyRoleChange(draft: MockState, now: number, adminId: string, roleCodes: RoleCode[]) {
+  const admin = draft.admins.find((a) => a.id === adminId);
+  if (!admin) return;
+  admin.roleCodes = roleCodes;
+  if (hasPermission(roleCodes, 'admins:manage')) return;
+  for (const token of draft.tokens) {
+    if (token.purpose === 'INVITATION' && token.issuedByAdminId === adminId && isUnused(token)) {
+      token.revokedAt = new Date(now).toISOString();
+    }
+  }
+}
+
+export function seedAuthState(
+  now: number,
+): Pick<
+  MockState,
+  'admins' | 'sessions' | 'currentSessionId' | 'throttles' | 'tokens' | 'outbox' | 'emailDeliveryOutcome'
+> {
+  const admin = (id: string, email: string, status: MockAdminRecord['status'], roleCodes: RoleCode[]) => ({
+    id,
+    email,
+    password: MOCK_PASSWORD,
+    status,
+    roleCodes,
+    createdAt: '2026-11-01T00:00:00.000Z',
+    activatedAt: status === 'ACTIVE' ? '2026-11-01T01:00:00.000Z' : null,
+  });
+  const seeded = {
+    admins: [
+      admin(OWNER_ID, 'owner@plasurf.test', 'ACTIVE', ['OWNER', 'SUPERADMIN']),
+      admin(SUPER_ID, 'super@plasurf.test', 'ACTIVE', ['SUPERADMIN']),
+      admin(INVITED_ID, 'invited@plasurf.test', 'INVITED', ['SUPERADMIN']),
+    ],
+    sessions: [],
+    currentSessionId: null,
+    throttles: {},
+    tokens: [],
+    outbox: [],
+    emailDeliveryOutcome: 'accepted' as const,
+  };
+  // super@가 invited@를 초대한 상태로 시작한다. super@의 역할을 빼면 이 링크가 폐기된다.
+  issueToken(seeded as unknown as MockState, now, INVITED_ID, 'INVITATION', SUPER_ID);
+  return seeded;
+}
+
+function currentSession(store: MockStore): { session: MockSessionRecord; admin: MockAdminRecord } | null {
+  const state = store.getState();
+  const session = state.sessions.find((s) => s.id === state.currentSessionId);
+  if (!session || session.revokedAt || Date.parse(session.expiresAt) <= store.now()) return null;
+  const admin = state.admins.find((a) => a.id === session.adminId);
+  if (!admin || admin.status !== 'ACTIVE') return null;
+  return { session, admin };
+}
+
+const sessionRequired = () => new ApiError(401, 'ADMIN_SESSION_REQUIRED', '로그인이 필요합니다.');
+
+/** 관리자 세션과 요청 시점 역할을 확인한다. 다른 mock API가 사용한다. */
+export function requirePermission(store: MockStore, permission: Permission): MockAdminRecord {
+  const current = currentSession(store);
+  if (!current) throw sessionRequired();
+  if (!hasPermission(current.admin.roleCodes, permission)) {
+    throw new ApiError(403, 'FORBIDDEN', '이 작업을 할 권한이 없습니다.');
+  }
+  return current.admin;
+}
+
+export function createAuthApi(store: MockStore) {
+  const { now, iso } = store;
+
+  function toView(session: MockSessionRecord, admin: MockAdminRecord): AdminSession {
+    return {
+      admin: { id: admin.id, email: admin.email, roleCodes: [...admin.roleCodes] },
+      expiresAt: session.expiresAt,
+    };
+  }
+
+  const linkInvalid = () => new ApiError(404, 'LINK_INVALID', '링크가 만료되었거나 이미 사용되었습니다.');
+
+  function assertNewPassword(password: string) {
+    const violation =
+      checkPasswordLength(password) ??
+      (MOCK_COMMON_PASSWORDS.includes(password.normalize('NFC')) ? 'PASSWORD_TOO_COMMON' : null);
+    if (violation) {
+      throw new ApiError(400, 'PASSWORD_INVALID', '사용할 수 없는 비밀번호입니다.', {
+        fieldErrors: [{ field: 'password', code: violation }],
+      });
+    }
+  }
+
+  /** 링크를 찾아 용도·만료·사용·폐기 여부를 확인한다. */
+  function findUsableToken(raw: string, purpose: MockTokenPurpose): MockTokenRecord {
+    const token = store.getState().tokens.find((t) => t.token === raw && t.purpose === purpose);
+    if (!token || !isUnused(token) || Date.parse(token.expiresAt) <= now()) throw linkInvalid();
+    return token;
+  }
+
+  const api = {
+    async login(input: { email: string; password: string }): Promise<AdminSession> {
+      await store.respond();
+      const state = store.getState();
+      const key = input.email.trim().toLowerCase();
+      const throttle = state.throttles[key];
+      if (throttle?.lockedUntil && throttle.lockedUntil > now()) {
+        throw new ApiError(429, 'TOO_MANY_ATTEMPTS', '잠시 후 다시 시도해 주세요.', {
+          retryAfterSeconds: Math.ceil((throttle.lockedUntil - now()) / 1000),
+        });
+      }
+
+      const admin = state.admins.find((a) => a.email === key);
+      // 비밀번호는 앞뒤 공백을 보존하고 NFC로 비교한다.
+      const passwordMatches = admin?.password.normalize('NFC') === input.password.normalize('NFC');
+      // 없는 계정·초대 중 계정·비밀번호 불일치를 같은 응답으로 처리한다.
+      if (!admin || admin.status !== 'ACTIVE' || !passwordMatches) {
+        store.update((draft) => {
+          const next = draft.throttles[key] ?? { failures: 0, lockedUntil: null };
+          next.failures += 1;
+          if (next.failures >= FREE_FAILURES) {
+            const lockMs = Math.min(BASE_LOCK_MS * 2 ** (next.failures - FREE_FAILURES), MAX_LOCK_MS);
+            next.lockedUntil = now() + lockMs;
+          }
+          draft.throttles[key] = next;
+        });
+        throw new ApiError(401, 'INVALID_CREDENTIALS', '이메일 또는 비밀번호가 올바르지 않습니다.');
+      }
+
+      const session: MockSessionRecord = {
+        id: crypto.randomUUID(),
+        adminId: admin.id,
+        expiresAt: iso(now() + SESSION_TTL_MS),
+        revokedAt: null,
+      };
+      store.update((draft) => {
+        delete draft.throttles[key];
+        draft.sessions.push(session);
+        draft.currentSessionId = session.id;
+      });
+      return toView(session, admin);
+    },
+
+    async logout(): Promise<void> {
+      await store.respond();
+      const current = currentSession(store);
+      if (!current) throw sessionRequired();
+      store.update((draft) => {
+        const session = draft.sessions.find((s) => s.id === current.session.id);
+        if (session) session.revokedAt = iso();
+        draft.currentSessionId = null;
+      });
+    },
+
+    async getMe(): Promise<AdminSession> {
+      await store.respond();
+      const current = currentSession(store);
+      if (!current) throw sessionRequired();
+      return toView(current.session, current.admin);
+    },
+
+    async requestPasswordReset(input: { email: string }): Promise<void> {
+      await store.respond();
+      const admin = store.getState().admins.find((a) => a.email === input.email.trim().toLowerCase());
+      // 활성 계정에만 링크를 보내고, 응답은 항상 같다.
+      if (admin?.status === 'ACTIVE')
+        store.update((draft) => issueToken(draft, now(), admin.id, 'PASSWORD_RESET', null));
+    },
+
+    async resetPassword(input: { token: string; password: string }): Promise<void> {
+      await store.respond();
+      const token = findUsableToken(input.token, 'PASSWORD_RESET');
+      const admin = store.getState().admins.find((a) => a.id === token.adminId);
+      if (admin?.status !== 'ACTIVE') throw linkInvalid();
+      assertNewPassword(input.password);
+      // 비밀번호 갱신·링크 소비·기존 세션 폐기를 함께 처리한다.
+      store.update((draft) => {
+        draft.admins.find((a) => a.id === admin.id)!.password = input.password;
+        draft.tokens.find((t) => t.id === token.id)!.consumedAt = iso();
+        for (const session of draft.sessions) {
+          if (session.adminId === admin.id && !session.revokedAt) session.revokedAt = iso();
+        }
+      });
+    },
+
+    async acceptInvitation(input: { token: string; password: string }): Promise<void> {
+      await store.respond();
+      const token = findUsableToken(input.token, 'INVITATION');
+      const state = store.getState();
+      const admin = state.admins.find((a) => a.id === token.adminId);
+      if (admin?.status !== 'INVITED') throw linkInvalid();
+      // 수락 시점에도 발급자의 초대 권한을 확인한다.
+      const issuer = state.admins.find((a) => a.id === token.issuedByAdminId);
+      if (token.issuedByAdminId && !(issuer && hasPermission(issuer.roleCodes, 'admins:manage'))) throw linkInvalid();
+      assertNewPassword(input.password);
+      store.update((draft) => {
+        const target = draft.admins.find((a) => a.id === admin.id)!;
+        target.password = input.password;
+        target.status = 'ACTIVE';
+        target.activatedAt = iso();
+        draft.tokens.find((t) => t.id === token.id)!.consumedAt = iso();
+      });
+    },
+  };
+
+  const dev = {
+    /**
+     * OWNER 부여·해제는 일반 관리 기능에서 제공하지 않으므로 여기서도 막는다.
+     * 초대 권한을 잃으면 그 관리자가 보낸 미사용 초대 링크를 폐기한다.
+     */
+    setRole(adminId: string, role: Exclude<RoleCode, 'OWNER'>, enabled: boolean) {
+      store.update((draft) => {
+        const admin = draft.admins.find((a) => a.id === adminId);
+        if (!admin) return;
+        const others = admin.roleCodes.filter((r) => r !== role);
+        applyRoleChange(draft, now(), adminId, enabled ? [...others, role] : others);
+      });
+    },
+    /** 관리자 관리 화면이 생기기 전까지 OWNER 이름으로 초대 링크를 재발급한다. */
+    reissueInvitation(adminId: string) {
+      store.update((draft) => {
+        const owner = draft.admins.find((a) => a.roleCodes.includes('OWNER'));
+        const target = draft.admins.find((a) => a.id === adminId);
+        if (owner && target?.status === 'INVITED') issueToken(draft, now(), adminId, 'INVITATION', owner.id);
+      });
+    },
+    expireToken(tokenId: string) {
+      store.update((draft) => {
+        const token = draft.tokens.find((t) => t.id === tokenId);
+        if (token) token.expiresAt = iso(now() - 1000);
+      });
+    },
+    expireCurrentSession() {
+      store.update((draft) => {
+        const session = draft.sessions.find((s) => s.id === draft.currentSessionId);
+        if (session) session.expiresAt = iso(now() - 1000);
+      });
+    },
+    resetThrottles() {
+      store.update((draft) => {
+        draft.throttles = {};
+      });
+    },
+  };
+
+  return { api, dev };
+}
+
+/** 토큰의 현재 상태(개발 패널 표시용) */
+export function mockTokenStatus(token: MockTokenRecord, now = Date.now()): '사용됨' | '폐기됨' | '만료됨' | '유효' {
+  if (token.consumedAt) return '사용됨';
+  if (token.revokedAt) return '폐기됨';
+  if (Date.parse(token.expiresAt) <= now) return '만료됨';
+  return '유효';
+}
+
+export function mockTokenPath(token: MockTokenRecord): string {
+  const base = token.purpose === 'INVITATION' ? '/invitation' : '/password-reset/confirm';
+  return `${base}?token=${token.token}`;
+}

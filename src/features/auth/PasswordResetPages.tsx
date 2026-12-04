@@ -1,0 +1,108 @@
+import { Link } from 'react-router';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useMutation } from '@tanstack/react-query';
+import { Anchor, Button, Stack, Text, TextInput } from '@mantine/core';
+import { useClients } from '../../clients/ClientProvider';
+import { isApiError } from '../../clients/errors';
+import { AuthLayout } from './AuthLayout';
+import { AuthNotice, genericErrorMessage } from './AuthNotice';
+import { TokenPasswordPage } from './TokenPasswordPage';
+
+const requestSchema = z.object({
+  email: z.string().trim().min(1, '이메일을 입력해 주세요.').pipe(z.email('이메일 형식을 확인해 주세요.')),
+});
+type RequestValues = z.output<typeof requestSchema>;
+
+/** 재설정 링크 요청. 계정이 있는지는 응답으로 구분하지 않는다. */
+export function PasswordResetRequestPage() {
+  const { auth } = useClients();
+  const form = useForm<z.input<typeof requestSchema>, unknown, RequestValues>({
+    resolver: zodResolver(requestSchema),
+    defaultValues: { email: '' },
+  });
+  const mutation = useMutation({ mutationFn: (values: RequestValues) => auth.requestPasswordReset(values) });
+
+  if (mutation.isSuccess) {
+    return (
+      <AuthLayout title="메일을 확인해 주세요">
+        <Stack gap="md">
+          <Text size="sm">
+            <b>{mutation.variables.email}</b> 주소가 활성 관리자 계정으로 등록되어 있으면 비밀번호 재설정 링크를
+            보냈습니다.
+          </Text>
+          <Text size="sm" c="dimmed">
+            링크는 한 번만 사용할 수 있고 일정 시간이 지나면 만료됩니다. 메일이 오지 않으면 주소를 확인한 뒤 다시 요청해
+            주세요.
+          </Text>
+          <Button variant="light" onClick={() => mutation.reset()}>
+            다시 요청
+          </Button>
+          <BackToLogin />
+        </Stack>
+      </AuthLayout>
+    );
+  }
+
+  return (
+    <AuthLayout title="비밀번호 재설정">
+      <form onSubmit={form.handleSubmit((values) => mutation.mutate(values))} noValidate>
+        <Stack gap="md">
+          <Text size="sm" c="dimmed">
+            관리자 계정의 등록 이메일을 입력하면 비밀번호를 다시 설정할 수 있는 링크를 보내드립니다.
+          </Text>
+          {mutation.isError && (
+            <AuthNotice tone="error">
+              {genericErrorMessage(isApiError(mutation.error) ? mutation.error.status : undefined)}
+            </AuthNotice>
+          )}
+          <TextInput
+            label="이메일"
+            type="email"
+            autoComplete="username"
+            autoFocus
+            {...form.register('email')}
+            error={form.formState.errors.email?.message}
+          />
+          <Button type="submit" loading={mutation.isPending} fullWidth>
+            재설정 링크 받기
+          </Button>
+          <BackToLogin />
+        </Stack>
+      </form>
+    </AuthLayout>
+  );
+}
+
+export function PasswordResetConfirmPage() {
+  const { auth } = useClients();
+  return (
+    <TokenPasswordPage
+      title="새 비밀번호 설정"
+      intro="새 비밀번호를 설정하면 이 계정으로 로그인된 모든 관리자 세션이 종료됩니다."
+      submitLabel="비밀번호 변경"
+      submit={(input) => auth.resetPassword(input)}
+      doneReason="password-reset"
+      invalidLink={
+        <Stack gap="md">
+          <AuthNotice tone="error" title="사용할 수 없는 링크입니다">
+            링크가 만료되었거나 이미 사용되었습니다. 재설정 링크를 다시 요청해 주세요.
+          </AuthNotice>
+          <Button component={Link} to="/password-reset" variant="light">
+            재설정 링크 다시 받기
+          </Button>
+          <BackToLogin />
+        </Stack>
+      }
+    />
+  );
+}
+
+function BackToLogin() {
+  return (
+    <Anchor component={Link} to="/login" size="sm" ta="center">
+      로그인으로 돌아가기
+    </Anchor>
+  );
+}

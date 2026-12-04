@@ -1,0 +1,86 @@
+/** 공통 오류 계약(design/api/README.md#오류와-재시도)을 본뜬 클라이언트 오류 */
+export interface ApiFieldError {
+  field: string;
+  code: string;
+}
+
+/**
+ * 오류 코드는 API 확정 전 임시값이다.
+ * - INVALID_CREDENTIALS (401): 로그인 실패. 계정 존재·상태를 구분하지 않는다.
+ * - ADMIN_SESSION_REQUIRED (401): 관리자 세션 없음·만료·폐기
+ * - TOO_MANY_ATTEMPTS (429): 로그인 시도 제한
+ * - SERVICE_UNAVAILABLE (503): 일시 장애
+ * - LINK_INVALID (404): 초대·재설정 링크가 없거나 만료·사용·폐기됨, 또는 초대 발급자의 권한 상실
+ * - PASSWORD_INVALID (400): 새 비밀번호 거절. fieldErrors의 password 코드로 사유 구분
+ *   (PASSWORD_TOO_SHORT | PASSWORD_TOO_LONG | PASSWORD_TOO_COMMON)
+ * - FORBIDDEN (403): 현재 역할로 할 수 없는 작업
+ * - NOT_FOUND / PLACE_NOT_FOUND (404)
+ * - PLACE_INVALID · TAXONOMY_INVALID (400): fieldErrors로 필드별 사유
+ * - CODE_DUPLICATE (409): 카테고리·레이블 코드 중복
+ * - CATEGORY_STILL_PRIMARY (409): 대표로 쓰는 장소가 있어 비활성화 불가. details.affectedPlaceCount (확정)
+ * - PLACE_PHOTO_UPLOAD_UNAVAILABLE (409): 준비되지 않았거나 소비·만료된 사진 업로드 (확정)
+ * - ADMIN_INVALID (400): 초대 입력 오류. fieldErrors로 사유
+ * - EMAIL_DUPLICATE (409): 이미 등록된 관리자 이메일
+ * - ADMIN_ALREADY_ACTIVE (409): 활성 계정에 초대 링크 재발급
+ * - MODERATION_INVALID (400): 조치 입력 오류. fieldErrors(reason·reportIds·reversesActionId)
+ * - MODERATION_CONFLICT (409): 이미 제한 중·이미 종료된 제한 등 현재 상태와 충돌 (초안은 409만 정함)
+ * - IMAGE_INVALID (400): 사진 거절. fieldErrors의 file 코드로 사유 구분
+ *   (UNSUPPORTED_TYPE | TOO_LARGE | PROCESSING_FAILED)
+ */
+export type KnownErrorCode =
+  | 'INVALID_CREDENTIALS'
+  | 'ADMIN_SESSION_REQUIRED'
+  | 'TOO_MANY_ATTEMPTS'
+  | 'SERVICE_UNAVAILABLE'
+  | 'LINK_INVALID'
+  | 'PASSWORD_INVALID'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'PLACE_NOT_FOUND'
+  | 'PLACE_INVALID'
+  | 'TAXONOMY_INVALID'
+  | 'CODE_DUPLICATE'
+  | 'IMAGE_INVALID'
+  | 'ADMIN_INVALID'
+  | 'EMAIL_DUPLICATE'
+  | 'ADMIN_ALREADY_ACTIVE'
+  | 'CATEGORY_STILL_PRIMARY'
+  | 'PLACE_PHOTO_UPLOAD_UNAVAILABLE'
+  | 'MODERATION_INVALID'
+  | 'MODERATION_CONFLICT';
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: KnownErrorCode | (string & {});
+  readonly fieldErrors: ApiFieldError[];
+  readonly requestId: string | null;
+  /** 429의 Retry-After(초) */
+  readonly retryAfterSeconds: number | null;
+  /** 오류별 부가 값. 지원 필드는 각 API가 정한다(예: CATEGORY_STILL_PRIMARY의 affectedPlaceCount). */
+  readonly details: Record<string, unknown>;
+
+  constructor(
+    status: number,
+    code: ApiError['code'],
+    message: string,
+    options: {
+      fieldErrors?: ApiFieldError[];
+      requestId?: string;
+      retryAfterSeconds?: number;
+      details?: Record<string, unknown>;
+    } = {},
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.fieldErrors = options.fieldErrors ?? [];
+    this.requestId = options.requestId ?? null;
+    this.retryAfterSeconds = options.retryAfterSeconds ?? null;
+    this.details = options.details ?? {};
+  }
+}
+
+export function isApiError(error: unknown): error is ApiError {
+  return error instanceof ApiError;
+}

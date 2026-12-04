@@ -1,0 +1,129 @@
+import { useParams } from 'react-router';
+import { Box, Button, SimpleGrid, Stack, Text } from '@mantine/core';
+import { IconGavel } from '@tabler/icons-react';
+import { PageHeader } from '../../components/PageHeader';
+import { QueryError, SectionLoader } from '../../components/QueryStates';
+import { formatDateTime } from '../../components/format';
+import { hasPermission } from '../../domain/permissions';
+import { shortId } from '../../domain/moderation';
+import { useCurrentSession } from '../auth/session';
+import { ActionHistory, Field, ReasonBadge, Section, SnapshotView, actionPath } from './parts';
+import { useReport, useReportTarget, useSnapshot, useTargetActions } from './queries';
+import { TargetCard } from './TargetCard';
+import { Link } from 'react-router';
+
+/** 신고 내용: 한 접수의 사유·설명과 신고 당시 증빙, 이 신고를 근거로 한 조치 */
+export function ReportDetailPage() {
+  const { reportId = '' } = useParams();
+  const report = useReport(reportId);
+  if (report.isPending) return <SectionLoader />;
+  if (report.isError) {
+    return (
+      <>
+        <PageHeader title="신고 내용" back={{ to: '/reports', label: '신고 목록' }} />
+        <QueryError
+          error={report.error}
+          onRetry={() => void report.refetch()}
+          notFoundMessage="신고를 찾을 수 없습니다. 보관 기한이 지나 파기됐을 수 있습니다."
+        />
+      </>
+    );
+  }
+  return <ReportDetail report={report.data} />;
+}
+
+function ReportDetail({ report }: { report: NonNullable<ReturnType<typeof useReport>['data']> }) {
+  const { admin } = useCurrentSession();
+  const target = useReportTarget(report.targetType, report.targetId);
+  const snapshot = useSnapshot(report.snapshotId);
+  const actions = useTargetActions(report.targetType, report.targetId);
+  const linkedActions = (actions.data ?? []).filter((a) => report.actionIds.includes(a.id));
+  const canAct = hasPermission(admin.roleCodes, 'moderation:write');
+
+  return (
+    <Box maw={880}>
+      <PageHeader
+        back={{ to: '/reports', label: '신고 목록' }}
+        title="신고 내용"
+        description={
+          <Text span size="xs" ff="monospace" c="dimmed">
+            {report.id}
+          </Text>
+        }
+        actions={
+          canAct && (
+            <Button
+              component={Link}
+              to={actionPath(report.targetType, report.targetId, [report.id])}
+              leftSection={<IconGavel size={16} />}
+            >
+              이 신고로 조치 작성
+            </Button>
+          )
+        }
+      />
+      <Stack gap="lg">
+        <Section title="신고 대상">
+          {target.isPending ? (
+            <SectionLoader />
+          ) : target.isError ? (
+            <QueryError error={target.error} onRetry={() => void target.refetch()} />
+          ) : (
+            <TargetCard target={target.data} reportedVersion={report.targetVersion} />
+          )}
+        </Section>
+
+        <Section title="신고">
+          <SimpleGrid cols={{ base: 1, sm: 4 }}>
+            <Field label="사유">
+              <ReasonBadge reason={report.reason} />
+            </Field>
+            <Field label="접수">{formatDateTime(report.createdAt)}</Field>
+            <Field label="신고 당시 버전">v{report.targetVersion}</Field>
+            <Field label="신고한 프로필">
+              <Text span size="sm" ff="monospace">
+                {shortId(report.reporterProfileId)}
+              </Text>
+            </Field>
+          </SimpleGrid>
+          <Field label="추가 설명">
+            {report.description ? (
+              <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+                {report.description}
+              </Text>
+            ) : (
+              <Text size="sm" c="dimmed">
+                (없음)
+              </Text>
+            )}
+          </Field>
+        </Section>
+
+        <Section
+          title="신고 당시 증빙"
+          description="신고자가 확인한 버전의 고정된 내용입니다. 현재 콘텐츠가 바뀌거나 삭제돼도 보관 기한 안에서는 그대로 볼 수 있습니다."
+        >
+          {snapshot.isPending ? (
+            <SectionLoader />
+          ) : snapshot.isError ? (
+            <QueryError error={snapshot.error} onRetry={() => void snapshot.refetch()} />
+          ) : (
+            <SnapshotView snapshot={snapshot.data} />
+          )}
+        </Section>
+
+        <Section title="이 신고를 근거로 한 조치">
+          {actions.isPending ? (
+            <SectionLoader />
+          ) : linkedActions.length === 0 ? (
+            <Text size="sm" c="dimmed">
+              아직 이 신고를 근거로 한 조치가 없습니다.
+            </Text>
+          ) : (
+            <ActionHistory actions={linkedActions} />
+          )}
+        </Section>
+      </Stack>
+    </Box>
+  );
+}

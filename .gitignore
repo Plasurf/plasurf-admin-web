@@ -1,0 +1,31 @@
+# 의존성
+node_modules/
+
+# 빌드 결과
+dist/
+dist-ssr/
+
+# 환경 변수 (카카오 지도 키 등). 예시 파일만 커밋한다.
+.env
+.env.*
+!.env.example
+
+# 캐시·도구 산출물
+.vite/
+*.tsbuildinfo
+coverage/
+.eslintcache
+.prettiercache
+
+# 로그
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS·에디터
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+.vscode/*
+!.vscode/extensions.json

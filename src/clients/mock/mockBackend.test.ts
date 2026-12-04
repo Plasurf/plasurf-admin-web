@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { ApiError } from '../errors';
+import { MOCK_PASSWORD, createMockBackend } from './mockBackend';
+
+const failure = (promise: Promise<unknown>) =>
+  promise.then(
+    () => {
+      throw new Error('실패해야 합니다');
+    },
+    (error: ApiError) => error,
+  );
+
+describe('mock 관리자 인증', () => {
+  it('이메일은 대소문자·앞뒤 공백과 무관하게 로그인한다', async () => {
+    const backend = createMockBackend();
+    const session = await backend.auth.login({ email: ' Owner@Plasurf.test ', password: MOCK_PASSWORD });
+    expect(session.admin.roleCodes).toEqual(['OWNER', 'SUPERADMIN']);
+    expect((await backend.auth.getMe()).admin.email).toBe('owner@plasurf.test');
+  });
+
+  it('비밀번호의 앞뒤 공백은 보존한다', async () => {
+    const backend = createMockBackend();
+    const error = await failure(backend.auth.login({ email: 'owner@plasurf.test', password: ` ${MOCK_PASSWORD}` }));
+    expect(error.code).toBe('INVALID_CREDENTIALS');
+  });
+
+  it('초대 중 계정과 없는 계정은 비밀번호 오류와 같은 응답을 준다', async () => {
+    const backend = createMockBackend();
+    const invited = await failure(backend.auth.login({ email: 'invited@plasurf.test', password: MOCK_PASSWORD }));
+    const unknown = await failure(backend.auth.login({ email: 'nobody@plasurf.test', password: MOCK_PASSWORD }));
+    expect([invited.status, invited.code]).toEqual([401, 'INVALID_CREDENTIALS']);
+    expect([unknown.status, unknown.code]).toEqual([401, 'INVALID_CREDENTIALS']);
+  });
+
+  it('연속 5회 실패하면 대기시간을 늘려가며 제한한다', async () => {
+    let now = 1_000_000;
+    const backend = createMockBackend({ now: () => now });
+    const attempt = () => failure(backend.auth.login({ email: 'owner@plasurf.test', password: 'wrong password!!' }));
+
+    for (let i = 0; i < 5; i += 1) expect((await attempt()).status).toBe(401);
+    const locked = await attempt();
+    expect([locked.status, locked.retryAfterSeconds]).toEqual([429, 30]);
+
+    now += 30_000;
+    expect((await attempt()).status).toBe(401); // 6번째 실패 → 60초
+    expect((await attempt()).retryAfterSeconds).toBe(60);
+
+    now += 60_000;
+    await backend.auth.login({ email: 'owner@plasurf.test', password: MOCK_PASSWORD });
+    expect(backend.getState().throttles).toEqual({});
+  });
+
+  it('역할 변경은 다음 요청에 반영된다', async () => {
+    const backend = createMockBackend();
+    const { admin } = await backend.auth.login({ email: 'owner@plasurf.test', password: MOCK_PASSWORD });
+    backend.dev.setRole(admin.id, 'SUPERADMIN', false);
+    expect((await backend.auth.getMe()).admin.roleCodes).toEqual(['OWNER']);
+  });
+
+  it('만료·로그아웃한 세션은 401이다', async () => {
+    const backend = createMockBackend();
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    backend.dev.expireCurrentSession();
+    expect((await failure(backend.auth.getMe())).code).toBe('ADMIN_SESSION_REQUIRED');
+
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    await backend.auth.logout();
+    expect((await failure(backend.auth.getMe())).status).toBe(401);
+  });
+
+  it('장애 주입 시 503을 준다', async () => {
+    const backend = createMockBackend();
+    backend.dev.setFailureMode('unavailable');
+    expect((await failure(backend.auth.getMe())).status).toBe(503);
+  });
+});
+
+const NEW_PASSWORD = 'a brand new password';
+
+function latestToken(backend: ReturnType<typeof createMockBackend>, purpose: 'INVITATION' | 'PASSWORD_RESET') {
+  const token = backend
+    .getState()
+    .tokens.filter((t) => t.purpose === purpose)
+    .at(-1);
+  if (!token) throw new Error('토큰 없음');
+  return token;
+}
+
+describe('mock 비밀번호 재설정', () => {
+  it('계정 존재 여부와 관계없이 성공하고, 활성 계정에만 메일을 보낸다', async () => {
+    const backend = createMockBackend();
+    const before = backend.getState().outbox.length;
+    await backend.auth.requestPasswordReset({ email: 'nobody@plasurf.test' });
+    await backend.auth.requestPasswordReset({ email: 'invited@plasurf.test' });
+    expect(backend.getState().outbox.length).toBe(before);
+    await backend.auth.requestPasswordReset({ email: 'Super@plasurf.test' });
+    expect(backend.getState().outbox.length).toBe(before + 1);
+  });
+
+  it('재요청하면 이전 링크를 폐기한다', async () => {
+    const backend = createMockBackend();
+    await backend.auth.requestPasswordReset({ email: 'super@plasurf.test' });
+    const first = latestToken(backend, 'PASSWORD_RESET');
+    await backend.auth.requestPasswordReset({ email: 'super@plasurf.test' });
+    expect((await failure(backend.auth.resetPassword({ token: first.token, password: NEW_PASSWORD }))).code).toBe(
+      'LINK_INVALID',
+    );
+  });
+
+  it('재설정하면 링크를 소비하고 기존 세션을 모두 폐기한다', async () => {
+    const backend = createMockBackend();
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    await backend.auth.requestPasswordReset({ email: 'super@plasurf.test' });
+    const { token } = latestToken(backend, 'PASSWORD_RESET');
+
+    await backend.auth.resetPassword({ token, password: NEW_PASSWORD });
+    expect((await failure(backend.auth.getMe())).status).toBe(401);
+    expect((await failure(backend.auth.resetPassword({ token, password: NEW_PASSWORD }))).code).toBe('LINK_INVALID');
+    expect((await failure(backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD }))).status).toBe(
+      401,
+    );
+    await backend.auth.login({ email: 'super@plasurf.test', password: NEW_PASSWORD });
+  });
+
+  it('짧거나 흔한 비밀번호는 거절하고 링크는 그대로 둔다', async () => {
+    const backend = createMockBackend();
+    await backend.auth.requestPasswordReset({ email: 'super@plasurf.test' });
+    const { token } = latestToken(backend, 'PASSWORD_RESET');
+
+    const short = await failure(backend.auth.resetPassword({ token, password: 'short' }));
+    expect(short.fieldErrors).toEqual([{ field: 'password', code: 'PASSWORD_TOO_SHORT' }]);
+    const common = await failure(backend.auth.resetPassword({ token, password: '123456789012345' }));
+    expect(common.fieldErrors).toEqual([{ field: 'password', code: 'PASSWORD_TOO_COMMON' }]);
+    await backend.auth.resetPassword({ token, password: NEW_PASSWORD });
+  });
+
+  it('만료된 링크는 쓸 수 없다', async () => {
+    let now = 1_000_000;
+    const backend = createMockBackend({ now: () => now });
+    await backend.auth.requestPasswordReset({ email: 'super@plasurf.test' });
+    now += 30 * 60 * 1000;
+    const { token } = latestToken(backend, 'PASSWORD_RESET');
+    expect((await failure(backend.auth.resetPassword({ token, password: NEW_PASSWORD }))).code).toBe('LINK_INVALID');
+  });
+});
+
+describe('mock 초대 수락', () => {
+  it('비밀번호를 설정하면 계정이 활성화되고 로그인할 수 있다', async () => {
+    const backend = createMockBackend();
+    const { token } = latestToken(backend, 'INVITATION');
+    await backend.auth.acceptInvitation({ token, password: NEW_PASSWORD });
+    const session = await backend.auth.login({ email: 'invited@plasurf.test', password: NEW_PASSWORD });
+    expect(session.admin.roleCodes).toEqual(['SUPERADMIN']);
+    expect((await failure(backend.auth.acceptInvitation({ token, password: NEW_PASSWORD }))).code).toBe('LINK_INVALID');
+  });
+
+  it('발급자가 초대 권한을 잃으면 미사용 링크를 폐기한다', async () => {
+    const backend = createMockBackend();
+    const invitation = latestToken(backend, 'INVITATION');
+    backend.dev.setRole(invitation.issuedByAdminId!, 'SUPERADMIN', false);
+    expect(backend.getState().tokens.find((t) => t.id === invitation.id)?.revokedAt).not.toBeNull();
+    expect(
+      (await failure(backend.auth.acceptInvitation({ token: invitation.token, password: NEW_PASSWORD }))).code,
+    ).toBe('LINK_INVALID');
+  });
+
+  it('다른 관리자가 재발급한 링크로는 수락할 수 있다', async () => {
+    const backend = createMockBackend();
+    const invitation = latestToken(backend, 'INVITATION');
+    backend.dev.setRole(invitation.issuedByAdminId!, 'SUPERADMIN', false);
+    backend.dev.reissueInvitation(invitation.adminId);
+    const { token } = latestToken(backend, 'INVITATION');
+    await backend.auth.acceptInvitation({ token, password: NEW_PASSWORD });
+  });
+
+  it('재설정 링크로는 초대를 수락할 수 없다', async () => {
+    const backend = createMockBackend();
+    await backend.auth.requestPasswordReset({ email: 'super@plasurf.test' });
+    const { token } = latestToken(backend, 'PASSWORD_RESET');
+    expect((await failure(backend.auth.acceptInvitation({ token, password: NEW_PASSWORD }))).code).toBe('LINK_INVALID');
+  });
+});

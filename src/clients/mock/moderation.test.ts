@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest';
+import { ApiError } from '../errors';
+import { MOCK_PASSWORD, createMockBackend } from './mockBackend';
+
+const failure = (promise: Promise<unknown>) =>
+  promise.then(
+    () => {
+      throw new Error('실패해야 합니다');
+    },
+    (error: ApiError) => error,
+  );
+
+async function signedIn(email = 'super@plasurf.test') {
+  const backend = createMockBackend();
+  await backend.auth.login({ email, password: MOCK_PASSWORD });
+  return backend;
+}
+
+const target = (backend: Awaited<ReturnType<typeof signedIn>>, username: string) =>
+  backend.getState().members.find((m) => m.username === username)!.id;
+
+describe('mock 대상별 신고 목록', () => {
+  it('대상별로 묶고 최근 신고 순으로 정렬한다', async () => {
+    const backend = await signedIn();
+    const { items } = await backend.moderation.listTargets();
+    const latest = items.map((t) => t.latestReportedAt);
+    expect(latest).toEqual([...latest].sort().reverse());
+    expect(items.every((t) => t.preview.title.length > 0)).toBe(true);
+  });
+
+  it('같은 계정의 여러 프로필은 고유 신고 계정 수에 한 번만 들어간다', async () => {
+    const backend = await signedIn();
+    const spam = target(backend, 'daily.deal');
+    const counts = await backend.moderation.getReportCounts('profile', spam);
+    expect(counts).toMatchObject({ reportCount: 4, uniqueReporterAccountCount: 3 });
+  });
+
+  it('제한 여부로 거른다', async () => {
+    const backend = await signedIn();
+    const restricted = await backend.moderation.listTargets({ restricted: true });
+    expect(restricted.items.map((t) => t.preview.title)).toEqual(['@daily.deal · 오늘의특가']);
+  });
+
+  it('작성 프로필로 신고를 거른다(제안)', async () => {
+    const backend = await signedIn();
+    const spam = target(backend, 'daily.deal');
+    const owned = await backend.moderation.listReports({ ownerProfileId: spam });
+    expect(new Set(owned.items.map((r) => r.targetType))).toEqual(new Set(['profile', 'post', 'review']));
+  });
+
+  it('신고 상세에 연결된 조치 ID가 있다', async () => {
+    const backend = await signedIn();
+    const spam = target(backend, 'daily.deal');
+    const [first] = (await backend.moderation.listReports({ targetType: 'profile', targetId: spam })).items.slice(-1);
+    const detail = await backend.moderation.getReport(first!.id);
+    expect(detail.actionIds).toHaveLength(1);
+  });
+});
+
+describe('mock 노출 제한·해제', () => {
+  it('제한하면 활성 제한이 생기고, 같은 대상에 다시 제한하면 409', async () => {
+    const backend = await signedIn();
+    const fake = target(backend, 'plasurf.official');
+    const reports = await backend.moderation.listReports({ targetType: 'profile', targetId: fake });
+    const action = await backend.moderation.createAction({
+      targetType: 'profile',
+      targetId: fake,
+      actionType: 'restrictVisibility',
+      reason: '공식 계정 사칭',
+      reportIds: [reports.items[0]!.id],
+    });
+    expect(action).toMatchObject({ active: true, reportIds: [reports.items[0]!.id] });
+    const again = await failure(
+      backend.moderation.createAction({
+        targetType: 'profile',
+        targetId: fake,
+        actionType: 'restrictVisibility',
+        reason: '중복',
+      }),
+    );
+    expect([again.status, again.code]).toEqual([409, 'MODERATION_CONFLICT']);
+  });
+
+  it('해제는 원래 제한을 종료하고, 이미 종료된 제한 해제는 409', async () => {
+    const backend = await signedIn();
+    const spam = target(backend, 'daily.deal');
+    const [active] = (await backend.moderation.listActions({ activeOnly: true })).items;
+    const release = await backend.moderation.createAction({
+      targetType: 'profile',
+      targetId: spam,
+      actionType: 'releaseVisibility',
+      reason: '재검토',
+      reversesActionId: active!.id,
+    });
+    expect(release.reversesActionId).toBe(active!.id);
+    const history = await backend.moderation.listActions({ targetType: 'profile', targetId: spam });
+    expect(history.items.find((a) => a.id === active!.id)).toMatchObject({ active: false });
+    expect(history.items[0]!.id).toBe(release.id);
+    const again = await failure(
+      backend.moderation.createAction({
+        targetType: 'profile',
+        targetId: spam,
+        actionType: 'releaseVisibility',
+        reason: '다시',
+        reversesActionId: active!.id,
+      }),
+    );
+    expect(again.status).toBe(409);
+  });
+
+  it('프로필 조치에는 그 프로필이 쓴 콘텐츠의 신고도 근거로 쓸 수 있지만, 다른 대상의 신고는 안 된다', async () => {
+    const backend = await signedIn();
+    const fake = target(backend, 'plasurf.official');
+    const spam = target(backend, 'daily.deal');
+    const spamOwned = await backend.moderation.listReports({ ownerProfileId: spam });
+    const error = await failure(
+      backend.moderation.createAction({
+        targetType: 'profile',
+        targetId: fake,
+        actionType: 'restrictVisibility',
+        reason: '근거 확인',
+        reportIds: [spamOwned.items[0]!.id],
+      }),
+    );
+    expect(error.fieldErrors).toContainEqual({ field: 'reportIds', code: 'NOT_LINKABLE' });
+  });
+
+  it('판단 근거는 필수이고 1,000자 이하', async () => {
+    const backend = await signedIn();
+    const fake = target(backend, 'plasurf.official');
+    const base = { targetType: 'profile' as const, targetId: fake, actionType: 'restrictVisibility' as const };
+    expect((await failure(backend.moderation.createAction({ ...base, reason: '   ' }))).fieldErrors).toContainEqual({
+      field: 'reason',
+      code: 'REQUIRED',
+    });
+    expect(
+      (await failure(backend.moderation.createAction({ ...base, reason: '가'.repeat(1001) }))).fieldErrors,
+    ).toContainEqual({
+      field: 'reason',
+      code: 'TOO_LONG',
+    });
+  });
+
+  it('이력 조회는 대상이 필요하고, activeOnly면 생략할 수 있다', async () => {
+    const backend = await signedIn();
+    expect((await failure(backend.moderation.listActions({}))).status).toBe(400);
+    expect((await backend.moderation.listActions({ activeOnly: true })).items).toHaveLength(1);
+  });
+
+  it('OWNER만 가진 관리자는 신고를 볼 수 없다', async () => {
+    const backend = createMockBackend();
+    const { admin } = await backend.auth.login({ email: 'owner@plasurf.test', password: MOCK_PASSWORD });
+    backend.dev.setRole(admin.id, 'SUPERADMIN', false);
+    expect((await failure(backend.moderation.listTargets())).status).toBe(403);
+  });
+});

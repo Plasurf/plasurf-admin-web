@@ -1,0 +1,135 @@
+/** 신고·노출 제한. design/api/admin.md#신고-증빙과-노출-제한, policies/product-policy.md#신고와-관리자-조치 */
+
+export type ReportTargetType = 'profile' | 'post' | 'review';
+export const REPORT_TARGET_TYPES: readonly ReportTargetType[] = ['profile', 'post', 'review'];
+export const REPORT_TARGET_LABELS: Record<ReportTargetType, string> = {
+  profile: '프로필',
+  post: '게시글',
+  review: '대표 리뷰',
+};
+
+/** 회원 신고 API(design/api/social.md)의 사유 코드 */
+export type ReportReason = 'spam' | 'harassment' | 'hate' | 'sexualContent' | 'impersonation' | 'other';
+export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
+  spam: '스팸 또는 광고',
+  harassment: '욕설·괴롭힘',
+  hate: '혐오 또는 차별',
+  sexualContent: '성적인 내용',
+  impersonation: '사칭',
+  other: '기타',
+};
+
+export interface AdminReportSummary {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: ReportReason;
+  createdAt: string;
+  snapshotId: string;
+}
+
+export interface AdminReportDetail extends AdminReportSummary {
+  reporterProfileId: string;
+  targetVersion: string;
+  description: string | null;
+  actionIds: string[];
+}
+
+export interface ReportSummaryCounts {
+  targetType: ReportTargetType;
+  targetId: string;
+  reportCount: number;
+  uniqueReporterAccountCount: number;
+}
+
+export type SnapshotContent =
+  | { username: string | null; nickname: string | null; bio: string | null }
+  | { placeId: string | null; text: string | null }
+  | { placeId: string | null; rating: number | null; text: string | null };
+
+export interface ReportSnapshot {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  version: string;
+  capturedAt: string;
+  content: SnapshotContent;
+  /** accessPath는 관리자 API 경로(302 → 최대 2분 서명 URL). 화면은 img src로 그대로 쓴다. */
+  photos: { id: string; accessPath: string }[];
+}
+
+export type ModerationActionType = 'restrictVisibility' | 'releaseVisibility';
+
+export interface ModerationAction {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  actionType: ModerationActionType;
+  reason: string;
+  reportIds: string[];
+  reversesActionId: string | null;
+  createdAt: string;
+  endedAt: string | null;
+  active: boolean;
+}
+
+export interface CreateModerationActionInput {
+  targetType: ReportTargetType;
+  targetId: string;
+  actionType: ModerationActionType;
+  reason: string;
+  reportIds?: string[];
+  reversesActionId?: string;
+}
+
+/** 판단 근거 길이 (제안: 초안에 한도 없음) */
+export const MODERATION_REASON_MAX_LENGTH = 1000;
+
+// ---- 제안 API: 대상 단위 신고 목록 (초안에 없음) ----
+
+/** 화면에 대상을 알아볼 수 있게 보여줄 최신 스냅샷 요약 */
+export interface ReportTargetPreview {
+  title: string;
+  excerpt: string | null;
+}
+
+/** GET /report-targets (제안) */
+export interface ReportTargetSummary {
+  targetType: ReportTargetType;
+  targetId: string;
+  /** 대상의 소유 프로필(게시글·리뷰는 작성자, 프로필은 자기 자신) */
+  ownerProfileId: string;
+  preview: ReportTargetPreview;
+  reportCount: number;
+  uniqueReporterAccountCount: number;
+  latestReportedAt: string;
+  /** 현재 적용 중인 노출 제한 ID */
+  activeRestrictionId: string | null;
+}
+
+/** GET /report-targets/{targetType}/{targetId} (제안): 대상의 현재 상태까지 */
+export interface ReportTargetDetail extends ReportTargetSummary {
+  current: { state: 'active' | 'deleted'; version: string | null };
+  owner: { profileId: string; username: string | null; nickname: string | null; state: 'active' | 'deleted' };
+}
+
+export interface ReportListParams {
+  targetType?: ReportTargetType;
+  targetId?: string;
+  /** 제안: 이 프로필이 소유한 대상의 신고(프로필 조치 근거용) */
+  ownerProfileId?: string;
+}
+
+/** 근거로 연결할 수 있는 신고인지 (정책: 관리자 조치와 근거) */
+export function canLinkReport(
+  target: { targetType: ReportTargetType; targetId: string },
+  report: { targetType: ReportTargetType; targetId: string; ownerProfileIdAtReport?: string },
+): boolean {
+  if (report.targetType === target.targetType && report.targetId === target.targetId) return true;
+  // 프로필 조치에는 그 프로필이 작성한 콘텐츠의 신고도 연결할 수 있다.
+  return target.targetType === 'profile' && report.ownerProfileIdAtReport === target.targetId;
+}
+
+export function shortId(id: string): string {
+  return id.length > 8 ? id.slice(0, 8) : id;
+}

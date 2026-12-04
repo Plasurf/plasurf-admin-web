@@ -1,0 +1,221 @@
+import { todayInKorea } from '../../domain/placeRules';
+import { mockReverseGeocode } from './geocoding';
+import type { MockCategoryRecord, MockLabelRecord, MockPlaceRecord } from './store';
+
+/**
+ * 카테고리 코드·아이콘과 성수동 장소 1~14는 회원 웹(plasurf-web) mock 카탈로그와 맞춘다.
+ * 모두 가상의 장소다. 15~18은 관리 화면의 경계 사례를 위해 추가했다.
+ */
+export const SEED_CATEGORIES: MockCategoryRecord[] = [
+  { code: 'cafe', name: '카페', iconCode: 'coffee', sortOrder: 10, active: true },
+  { code: 'restaurant', name: '음식점', iconCode: 'utensils', sortOrder: 20, active: true },
+  { code: 'bar', name: '술집', iconCode: 'wine', sortOrder: 30, active: true },
+  { code: 'bookstore', name: '서점', iconCode: 'book', sortOrder: 40, active: true },
+  { code: 'culture', name: '문화 공간', iconCode: 'palette', sortOrder: 50, active: true },
+  { code: 'park', name: '공원', iconCode: 'trees', sortOrder: 60, active: true },
+];
+
+export const SEED_LABELS: MockLabelRecord[] = [
+  { code: 'outdoor_seating', name: '야외 좌석', active: true },
+  { code: 'pet_friendly', name: '반려동물 동반', active: true },
+  { code: 'parking', name: '주차 가능', active: true },
+  { code: 'vegan', name: '비건 메뉴', active: true },
+  { code: 'reservation', name: '예약 가능', active: true },
+  { code: 'quiet', name: '조용한 공간', active: false },
+];
+
+type SeedPlace = Partial<MockPlaceRecord> &
+  Pick<MockPlaceRecord, 'name' | 'latitude' | 'longitude' | 'categoryCodes'> & { n: number };
+
+const CREATED_AT = '2026-11-01T00:00:00.000Z';
+
+export function seedPlaces(now: number): MockPlaceRecord[] {
+  const daysAgo = (days: number) => todayInKorea(now - days * 24 * 60 * 60 * 1000);
+  const seeds: SeedPlace[] = [
+    {
+      n: 1,
+      name: '오후의 여백',
+      roadAddress: '서울 성동구 서울숲2길 18',
+      latitude: 37.5464,
+      longitude: 127.0434,
+      categoryCodes: ['cafe'],
+      labelCodes: ['outdoor_seating'],
+    },
+    {
+      n: 2,
+      name: '파운드 서울',
+      roadAddress: '서울 성동구 연무장길 32',
+      latitude: 37.5432,
+      longitude: 127.0527,
+      categoryCodes: ['cafe'],
+    },
+    {
+      n: 3,
+      name: '페이지 성수',
+      roadAddress: '서울 성동구 서울숲길 24',
+      latitude: 37.5498,
+      longitude: 127.0452,
+      categoryCodes: ['bookstore', 'cafe'],
+      labelCodes: ['quiet'],
+    },
+    {
+      n: 4,
+      name: '리틀 가든',
+      roadAddress: '서울 성동구 왕십리로 84',
+      latitude: 37.5448,
+      longitude: 127.0401,
+      categoryCodes: ['restaurant'],
+      labelCodes: ['vegan', 'reservation'],
+    },
+    {
+      n: 5,
+      name: '서울숲',
+      roadAddress: '서울 성동구 뚝섬로 273',
+      latitude: 37.5445,
+      longitude: 127.0374,
+      categoryCodes: ['park'],
+      labelCodes: ['pet_friendly', 'parking'],
+    },
+    {
+      n: 6,
+      name: '온도 로스터스',
+      roadAddress: '서울 성동구 성수이로 68',
+      latitude: 37.5415,
+      longitude: 127.0571,
+      categoryCodes: ['cafe'],
+      // 휴업 후 재영업을 확인한 예
+      businessStatusSource: '전화 확인 (재영업)',
+      businessStatusVerifiedAt: '2026-10-02T02:00:00.000Z',
+    },
+    {
+      n: 7,
+      name: '오브젝트 룸',
+      roadAddress: '서울 성동구 성수일로 42',
+      latitude: 37.5475,
+      longitude: 127.0516,
+      categoryCodes: ['culture', 'cafe'],
+    },
+    {
+      n: 8,
+      name: '테이블 포 투',
+      roadAddress: '서울 성동구 연무장5길 12',
+      latitude: 37.5454,
+      longitude: 127.0553,
+      categoryCodes: ['restaurant'],
+      businessStatus: 'closed',
+      businessStatusSource: '현장 확인 (운영팀)',
+      businessStatusVerifiedAt: '2026-11-20T05:00:00.000Z',
+    },
+    {
+      n: 9,
+      name: '브루 랩 성수',
+      roadAddress: '서울 성동구 성수이로7길 21',
+      latitude: 37.5441,
+      longitude: 127.0498,
+      categoryCodes: ['cafe'],
+    },
+    {
+      n: 10,
+      name: '종이와 잉크',
+      roadAddress: '서울 성동구 서울숲4길 9',
+      latitude: 37.5487,
+      longitude: 127.0478,
+      categoryCodes: ['bookstore'],
+    },
+    {
+      n: 11,
+      name: '한 그릇 식당',
+      roadAddress: '서울 성동구 연무장7길 15',
+      latitude: 37.5426,
+      longitude: 127.0462,
+      categoryCodes: ['restaurant'],
+    },
+    {
+      n: 12,
+      name: '뚝섬 피크닉 마당',
+      roadAddress: '서울 성동구 뚝섬로 290',
+      latitude: 37.5408,
+      longitude: 127.0425,
+      categoryCodes: ['park'],
+      businessStatus: 'temporarilyClosed',
+      businessStatusSource: '구청 공지',
+      businessStatusVerifiedAt: '2026-11-28T00:00:00.000Z',
+      labelCodes: ['pet_friendly'],
+    },
+    {
+      n: 13,
+      name: '갤러리 소소',
+      roadAddress: '서울 성동구 성수일로8길 30',
+      latitude: 37.5469,
+      longitude: 127.0538,
+      categoryCodes: ['culture'],
+    },
+    {
+      n: 14,
+      name: '골목 끝 바',
+      roadAddress: '서울 성동구 성수이로14길 6',
+      latitude: 37.5451,
+      longitude: 127.0559,
+      categoryCodes: ['bar'],
+    },
+    // 지번주소만 있고 최근 개업한 예 (OPEN 대상)
+    {
+      n: 15,
+      name: '북촌 한옥 찻집',
+      lotAddress: '서울 종로구 삼청동 35-1',
+      locationDetail: '골목 안쪽 파란 대문',
+      latitude: 37.5852,
+      longitude: 126.9818,
+      categoryCodes: ['cafe'],
+      openedOn: daysAgo(10),
+      openingSource: '운영사 공지',
+    },
+    // 주소가 없고 행정구역도 시·군·구까지만 확인된 예
+    {
+      n: 16,
+      name: '망원 한강 쉼터',
+      latitude: 37.556,
+      longitude: 126.895,
+      categoryCodes: ['park'],
+      labelCodes: ['outdoor_seating'],
+    },
+    // 행정구역을 확인하지 못한 예
+    {
+      n: 17,
+      name: '탑동 바다 서점',
+      roadAddress: '제주특별자치도 제주시 탑동로 2',
+      latitude: 33.5156,
+      longitude: 126.5219,
+      categoryCodes: ['bookstore'],
+    },
+    {
+      n: 18,
+      name: '신사 와인 셀러',
+      roadAddress: '서울 강남구 압구정로10길 5',
+      locationDetail: '지하 1층',
+      latitude: 37.5243,
+      longitude: 127.0227,
+      categoryCodes: ['bar', 'restaurant'],
+      labelCodes: ['reservation'],
+    },
+  ];
+
+  return seeds.map(({ n, ...seed }) => ({
+    id: `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    roadAddress: null,
+    lotAddress: null,
+    locationDetail: null,
+    region: mockReverseGeocode({ latitude: seed.latitude, longitude: seed.longitude }),
+    primaryCategoryCode: seed.categoryCodes[0]!,
+    labelCodes: [],
+    businessStatus: 'operating',
+    businessStatusSource: null,
+    businessStatusVerifiedAt: null,
+    openedOn: null,
+    openingSource: null,
+    photoIds: [],
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
+    ...seed,
+  }));
+}

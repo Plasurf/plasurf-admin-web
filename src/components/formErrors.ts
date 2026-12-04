@@ -1,0 +1,24 @@
+import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
+import { isApiError } from '../clients/errors';
+
+/**
+ * 서버 fieldErrors를 폼 필드 오류로 옮긴다. 옮긴 항목이 있으면 true.
+ * fieldMap으로 API 필드명을 폼 필드명으로 바꾸고, messages로 코드별 문구를 고른다.
+ */
+export function applyServerFieldErrors<T extends FieldValues>(
+  error: unknown,
+  setError: UseFormSetError<T>,
+  options: {
+    fieldMap?: Record<string, Path<T>>;
+    messages: (field: string, code: string) => string;
+  },
+): boolean {
+  if (!isApiError(error) || error.fieldErrors.length === 0) return false;
+  let first = true;
+  for (const { field, code } of error.fieldErrors) {
+    const target = options.fieldMap?.[field] ?? (field as Path<T>);
+    setError(target, { message: options.messages(field, code) }, { shouldFocus: first });
+    first = false;
+  }
+  return true;
+}
