@@ -9,6 +9,7 @@ export function InvitationAcceptPage() {
   return (
     <TokenPasswordPage
       title="관리자 초대 수락"
+      purpose="invitation"
       intro="Plasurf 관리자 콘솔에 초대되었습니다. 사용할 비밀번호를 설정하면 계정이 활성화됩니다."
       submitLabel="비밀번호 설정하고 활성화"
       submit={(input) => auth.acceptInvitation(input)}

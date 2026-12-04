@@ -176,11 +176,24 @@ export function createAuthApi(store: MockStore) {
     }
   }
 
-  /** 링크를 찾아 용도·만료·사용·폐기 여부를 확인한다. */
-  function findUsableToken(raw: string, purpose: MockTokenPurpose): MockTokenRecord {
-    const token = store.getState().tokens.find((t) => t.token === raw && t.purpose === purpose);
-    if (!token || !isUnused(token) || Date.parse(token.expiresAt) <= now()) throw linkInvalid();
-    return token;
+  /**
+   * 링크를 쓸 수 있는지 한곳에서 판단한다: 용도·만료·사용·폐기, 대상 계정 상태,
+   * 초대라면 발급자의 현재 초대 권한. 사전 확인과 실제 제출이 같은 기준을 쓴다.
+   */
+  function usableLink(
+    raw: string,
+    purpose: MockTokenPurpose,
+  ): { token: MockTokenRecord; admin: MockAdminRecord } | null {
+    const state = store.getState();
+    const token = state.tokens.find((t) => t.token === raw && t.purpose === purpose);
+    if (!token || !isUnused(token) || Date.parse(token.expiresAt) <= now()) return null;
+    const admin = state.admins.find((a) => a.id === token.adminId);
+    if (!admin || admin.status !== (purpose === 'INVITATION' ? 'INVITED' : 'ACTIVE')) return null;
+    if (purpose === 'INVITATION' && token.issuedByAdminId) {
+      const issuer = state.admins.find((a) => a.id === token.issuedByAdminId);
+      if (!issuer || !hasPermission(issuer.roleCodes, 'admins:manage')) return null;
+    }
+    return { token, admin };
   }
 
   const api = {
@@ -252,11 +265,24 @@ export function createAuthApi(store: MockStore) {
         store.update((draft) => issueToken(draft, now(), admin.id, 'PASSWORD_RESET', null));
     },
 
+    /**
+     * POST /auth/link-validations: 비밀번호 입력 화면을 열 때 링크를 미리 확인한다(소비하지 않음).
+     * 쓸 수 없으면 404 LINK_INVALID. 초대 링크에만 초대받은 이메일을 준다.
+     */
+    async validateLink(input: { token: string; purpose: 'invitation' | 'passwordReset' }) {
+      await store.respond();
+      const link = usableLink(input.token, input.purpose === 'invitation' ? 'INVITATION' : 'PASSWORD_RESET');
+      if (!link) throw linkInvalid();
+      return input.purpose === 'invitation'
+        ? { expiresAt: link.token.expiresAt, email: link.admin.email }
+        : { expiresAt: link.token.expiresAt };
+    },
+
     async resetPassword(input: { token: string; password: string }): Promise<void> {
       await store.respond();
-      const token = findUsableToken(input.token, 'PASSWORD_RESET');
-      const admin = store.getState().admins.find((a) => a.id === token.adminId);
-      if (admin?.status !== 'ACTIVE') throw linkInvalid();
+      const link = usableLink(input.token, 'PASSWORD_RESET');
+      if (!link) throw linkInvalid();
+      const { token, admin } = link;
       assertNewPassword(input.password);
       // 비밀번호 갱신·링크 소비·기존 세션 폐기를 함께 처리한다.
       store.update((draft) => {
@@ -270,13 +296,10 @@ export function createAuthApi(store: MockStore) {
 
     async acceptInvitation(input: { token: string; password: string }): Promise<void> {
       await store.respond();
-      const token = findUsableToken(input.token, 'INVITATION');
-      const state = store.getState();
-      const admin = state.admins.find((a) => a.id === token.adminId);
-      if (admin?.status !== 'INVITED') throw linkInvalid();
-      // 수락 시점에도 발급자의 초대 권한을 확인한다.
-      const issuer = state.admins.find((a) => a.id === token.issuedByAdminId);
-      if (token.issuedByAdminId && !(issuer && hasPermission(issuer.roleCodes, 'admins:manage'))) throw linkInvalid();
+      // 수락 시점에도 발급자의 초대 권한을 확인한다(usableLink).
+      const link = usableLink(input.token, 'INVITATION');
+      if (!link) throw linkInvalid();
+      const { token, admin } = link;
       assertNewPassword(input.password);
       store.update((draft) => {
         const target = draft.admins.find((a) => a.id === admin.id)!;

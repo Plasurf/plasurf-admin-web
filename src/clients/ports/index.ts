@@ -5,7 +5,7 @@ import type { PlacesAdminClient } from './places';
 import type { TaxonomyClient } from './taxonomy';
 
 export type { AdminAccountsClient } from './adminAccounts';
-export type { AdminAuthClient, LoginInput, TokenPasswordInput } from './adminAuth';
+export type { AdminAuthClient, LinkPurpose, LinkValidation, LoginInput, TokenPasswordInput } from './adminAuth';
 export type { Page, PageParams } from './common';
 export type { ModerationClient } from './moderation';
 export type { PlacesAdminClient } from './places';

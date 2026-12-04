@@ -9,6 +9,7 @@ export function createMockClients(backend: MockBackend): AdminClients {
       login: (input) => auth.login(input),
       logout: () => auth.logout(),
       getMe: () => auth.getMe(),
+      validateLink: (input) => auth.validateLink(input),
       requestPasswordReset: (input) => auth.requestPasswordReset(input),
       resetPassword: (input) => auth.resetPassword(input),
       acceptInvitation: (input) => auth.acceptInvitation(input),

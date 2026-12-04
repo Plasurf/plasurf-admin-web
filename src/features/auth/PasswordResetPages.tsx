@@ -80,6 +80,7 @@ export function PasswordResetConfirmPage() {
   return (
     <TokenPasswordPage
       title="새 비밀번호 설정"
+      purpose="passwordReset"
       intro="새 비밀번호를 설정하면 이 계정으로 로그인된 모든 관리자 세션이 종료됩니다."
       submitLabel="비밀번호 변경"
       submit={(input) => auth.resetPassword(input)}

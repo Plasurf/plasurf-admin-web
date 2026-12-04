@@ -180,3 +180,39 @@ describe('mock 초대 수락', () => {
     expect((await failure(backend.auth.acceptInvitation({ token, password: NEW_PASSWORD }))).code).toBe('LINK_INVALID');
   });
 });
+
+describe('mock 링크 사전 확인 (POST /auth/link-validations)', () => {
+  it('유효한 초대 링크는 만료 시각과 초대받은 이메일을 준다', async () => {
+    const backend = createMockBackend();
+    const { token, expiresAt } = latestToken(backend, 'INVITATION');
+    expect(await backend.auth.validateLink({ token, purpose: 'invitation' })).toEqual({
+      expiresAt,
+      email: 'invited@plasurf.test',
+    });
+  });
+
+  it('재설정 링크에는 이메일을 주지 않고, 확인해도 링크를 소비하지 않는다', async () => {
+    const backend = createMockBackend();
+    await backend.auth.requestPasswordReset({ email: 'super@plasurf.test' });
+    const { token, expiresAt } = latestToken(backend, 'PASSWORD_RESET');
+    expect(await backend.auth.validateLink({ token, purpose: 'passwordReset' })).toEqual({ expiresAt });
+    await backend.auth.resetPassword({ token, password: NEW_PASSWORD });
+  });
+
+  it('쓸 수 없는 링크는 404 LINK_INVALID', async () => {
+    let now = 1_000_000;
+    const backend = createMockBackend({ now: () => now });
+    const invitation = latestToken(backend, 'INVITATION');
+    const code = async (token: string, purpose: 'invitation' | 'passwordReset') =>
+      (await failure(backend.auth.validateLink({ token, purpose }))).code;
+
+    expect(await code(invitation.token, 'passwordReset')).toBe('LINK_INVALID'); // 용도가 다름
+    expect(await code('nope', 'invitation')).toBe('LINK_INVALID'); // 없는 토큰
+    backend.dev.setRole(invitation.issuedByAdminId!, 'SUPERADMIN', false);
+    expect(await code(invitation.token, 'invitation')).toBe('LINK_INVALID'); // 발급자 권한 상실
+    backend.dev.reissueInvitation(invitation.adminId);
+    const reissued = latestToken(backend, 'INVITATION');
+    now += 73 * 60 * 60 * 1000;
+    expect(await code(reissued.token, 'invitation')).toBe('LINK_INVALID'); // 만료
+  });
+});

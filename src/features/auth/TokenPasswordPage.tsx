@@ -2,10 +2,12 @@ import type { ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Button, Stack, Text } from '@mantine/core';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button, Center, Loader, Stack, Text, TextInput } from '@mantine/core';
+import { useClients } from '../../clients/ClientProvider';
 import { isApiError } from '../../clients/errors';
-import type { TokenPasswordInput } from '../../clients/ports';
+import type { LinkPurpose, LinkValidation, TokenPasswordInput } from '../../clients/ports';
+import { formatDateTime } from '../../components/format';
 import { AuthLayout } from './AuthLayout';
 import { AuthNotice, genericErrorMessage } from './AuthNotice';
 import { NewPasswordFields, applyPasswordFieldErrors, newPasswordSchema, type NewPasswordValues } from './newPassword';
@@ -14,10 +16,12 @@ import type { LoginNoticeReason } from './LoginPage';
 
 /**
  * 이메일 링크의 토큰으로 비밀번호를 설정하는 화면(재설정·초대 수락 공통).
- * 토큰을 미리 검증하는 API가 없어서 링크 문제는 제출할 때 알 수 있다.
+ * 화면을 열 때 링크를 먼저 확인하고(POST /auth/link-validations), 쓸 수 없으면 입력 전에 안내한다.
+ * 입력하는 사이 만료될 수 있으므로 제출할 때의 LINK_INVALID 처리도 유지한다.
  */
 export function TokenPasswordPage(props: {
   title: string;
+  purpose: LinkPurpose;
   intro: ReactNode;
   submitLabel: string;
   submit: (input: TokenPasswordInput) => Promise<void>;
@@ -30,20 +34,43 @@ export function TokenPasswordPage(props: {
   const token = params.get('token');
 
   return (
-    <AuthLayout title={props.title}>
-      {token ? <TokenPasswordForm token={token} {...props} /> : props.invalidLink}
-    </AuthLayout>
+    <AuthLayout title={props.title}>{token ? <LinkGate token={token} {...props} /> : props.invalidLink}</AuthLayout>
   );
+}
+
+type PageProps = Parameters<typeof TokenPasswordPage>[0];
+
+/** 링크를 먼저 확인한다. 확인하지 못하면(일시 장애) 폼을 보여주고 제출할 때 다시 확인한다. */
+function LinkGate({ token, ...props }: PageProps & { token: string }) {
+  const { auth } = useClients();
+  const check = useQuery({
+    queryKey: ['auth', 'link', props.purpose, token],
+    queryFn: () => auth.validateLink({ token, purpose: props.purpose }),
+    retry: false,
+    staleTime: Infinity,
+  });
+  if (check.isPending) {
+    return (
+      <Center py="lg">
+        <Loader size="sm" />
+      </Center>
+    );
+  }
+  // 404 LINK_INVALID만 쓸 수 없는 링크로 본다. 그 밖의 실패는 폼을 보여주고 제출할 때 다시 확인한다.
+  if (isApiError(check.error) && check.error.code === 'LINK_INVALID') return props.invalidLink;
+  return <TokenPasswordForm token={token} link={check.data ?? null} checkFailed={check.isError} {...props} />;
 }
 
 function TokenPasswordForm({
   token,
+  link,
+  checkFailed,
   intro,
   submitLabel,
   submit,
   doneReason,
   invalidLink,
-}: Parameters<typeof TokenPasswordPage>[0] & { token: string }) {
+}: PageProps & { token: string; link: LinkValidation | null; checkFailed: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const form = useForm<NewPasswordValues>({
@@ -74,6 +101,18 @@ function TokenPasswordForm({
         <Text size="sm" c="dimmed">
           {intro}
         </Text>
+        {checkFailed && (
+          <AuthNotice tone="warning">링크를 미리 확인하지 못했습니다. 비밀번호를 설정할 때 다시 확인합니다.</AuthNotice>
+        )}
+        {link?.email && (
+          // 비밀번호 관리자가 계정을 저장할 수 있도록 username 필드로 둔다.
+          <TextInput label="초대받은 이메일" value={link.email} readOnly autoComplete="username" />
+        )}
+        {link?.expiresAt && (
+          <Text size="xs" c="dimmed">
+            이 링크는 {formatDateTime(link.expiresAt)}까지 사용할 수 있습니다.
+          </Text>
+        )}
         {showGenericError && (
           <AuthNotice tone="error">{genericErrorMessage(isApiError(error) ? error.status : undefined)}</AuthNotice>
         )}
