@@ -1,0 +1,29 @@
+/* Pretendard Variable 1.3.9 (SIL OFL 1.1, public/fonts/OFL.txt). 회원 웹과 같은 파일 */
+@font-face {
+  font-family: 'Pretendard Variable';
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/PretendardVariable.woff2') format('woff2-variations');
+}
+
+body {
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 제목 자간은 회원 웹처럼 좁힌다. */
+h1,
+h2,
+h3 {
+  letter-spacing: -0.035em;
+}
+
+/* 링크는 기본적으로 글자색을 따른다(회원 웹과 같음). 강조할 링크는 Anchor 또는 c="brand"를 쓴다. */
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a.mantine-Text-root:hover {
+  text-decoration: underline;
+}

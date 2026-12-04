@@ -64,7 +64,7 @@ export function NewPasswordFields({ form }: { form: UseFormReturn<NewPasswordVal
               {PASSWORD_MIN_LENGTH}~{PASSWORD_MAX_LENGTH}자 · 문자 조합 제한 없음 · 공백 사용 가능 ({length}자)
             </Text>
             {hasSurroundingWhitespace(password) && (
-              <Text component="span" size="xs" c="orange.8">
+              <Text component="span" size="xs" c="amber.6">
                 앞뒤에 공백이 있습니다. 공백도 비밀번호에 포함됩니다.
               </Text>
             )}

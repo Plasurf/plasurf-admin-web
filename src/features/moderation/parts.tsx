@@ -15,7 +15,7 @@ import {
 
 export function ReasonBadge({ reason }: { reason: ReportReason }) {
   return (
-    <Badge variant="light" color={reason === 'other' ? 'gray' : 'grape'} size="sm">
+    <Badge variant="light" color="gray" size="sm">
       {REPORT_REASON_LABELS[reason]}
     </Badge>
   );
@@ -162,7 +162,7 @@ export function ActionHistory({
         return (
           <Timeline.Item
             key={action.id}
-            color={restrict ? 'red' : 'teal'}
+            color={restrict ? 'red' : 'green'}
             bullet={restrict ? <IconLock size={12} /> : <IconLockOpen size={12} />}
             title={
               <Group gap="xs">
@@ -180,7 +180,7 @@ export function ActionHistory({
                   </Badge>
                 )}
                 {highlightIds.includes(action.id) && (
-                  <Badge color="indigo" size="xs" variant="light">
+                  <Badge color="brand" size="xs" variant="light">
                     이 신고가 근거
                   </Badge>
                 )}

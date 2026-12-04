@@ -148,7 +148,7 @@ function ActionForm({
         onSuccess: () => {
           guard.allowNextNavigation();
           notifications.show({
-            color: 'teal',
+            color: 'green',
             message: release ? '노출 제한을 해제했습니다.' : '노출 제한을 기록했습니다.',
           });
           navigate(targetPath(target.targetType, target.targetId), { replace: true });
@@ -186,7 +186,7 @@ function ActionForm({
       <form onSubmit={submit} noValidate>
         <Stack gap="lg">
           {conflict && (
-            <Alert color="orange" icon={<IconAlertCircle />} title="대상의 상태가 바뀌었습니다">
+            <Alert color="amber" icon={<IconAlertCircle />} title="대상의 상태가 바뀌었습니다">
               다른 관리자가 먼저 처리했을 수 있습니다. 최신 상태를 다시 불러왔으니 확인한 뒤 다시 작성해 주세요.
             </Alert>
           )}
@@ -256,7 +256,7 @@ function ActionForm({
             }
           >
             {ignored.length > 0 && (
-              <Text size="xs" c="orange.8">
+              <Text size="xs" c="amber.6">
                 이 대상에 연결할 수 없는 신고 {ignored.length}건은 제외했습니다.
               </Text>
             )}
@@ -285,7 +285,7 @@ function ActionForm({
             <Button component={Link} to={targetPath(target.targetType, target.targetId)} variant="default">
               취소
             </Button>
-            <Button type="submit" color={release ? 'teal' : 'red'} loading={create.isPending}>
+            <Button type="submit" color={release ? 'green' : 'red'} loading={create.isPending}>
               {release ? '제한 해제 기록' : '노출 제한 기록'}
             </Button>
           </Group>
@@ -327,7 +327,7 @@ function ReportChecklist({
                 <ReasonBadge reason={report.reason} />
                 <Text size="sm">{formatDateTime(report.createdAt)}</Text>
                 {preselected.includes(report.id) && (
-                  <Badge size="xs" color="indigo" variant="light">
+                  <Badge size="xs" color="brand" variant="light">
                     이 신고에서 시작
                   </Badge>
                 )}

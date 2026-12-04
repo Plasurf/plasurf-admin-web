@@ -77,7 +77,7 @@ function TargetDetail({ target }: { target: ReportTargetDetail }) {
             <Button
               component={Link}
               to={actionPath(target.targetType, target.targetId)}
-              color={restricted ? 'teal' : 'red'}
+              color={restricted ? 'green' : 'red'}
               leftSection={restricted ? <IconLockOpen size={16} /> : <IconGavel size={16} />}
             >
               {restricted ? '제한 해제 작성' : '노출 제한 작성'}

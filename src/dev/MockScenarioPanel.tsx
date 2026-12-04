@@ -76,7 +76,7 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
             <Button
               size="xs"
               variant="light"
-              color="orange"
+              color="amber"
               disabled={!session}
               onClick={() => {
                 backend.dev.expireCurrentSession();
@@ -150,7 +150,7 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
                       <Text size="sm" fw={500} truncate>
                         {token.purpose === 'INVITATION' ? '관리자 초대' : '비밀번호 재설정'} · {email.to}
                       </Text>
-                      <Badge size="xs" color={status === '유효' ? 'teal' : 'gray'}>
+                      <Badge size="xs" color={status === '유효' ? 'green' : 'gray'}>
                         {status}
                       </Badge>
                     </Group>
@@ -171,7 +171,7 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
                         <Button
                           size="compact-xs"
                           variant="subtle"
-                          color="orange"
+                          color="amber"
                           onClick={() => backend.dev.expireToken(token.id)}
                         >
                           만료시키기

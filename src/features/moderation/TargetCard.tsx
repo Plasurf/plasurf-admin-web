@@ -45,7 +45,7 @@ export function TargetCard({ target, reportedVersion }: { target: ReportTargetDe
               </Text>
             )}
             {changed && (
-              <Badge size="xs" color="yellow" variant="light">
+              <Badge size="xs" color="amber" variant="light">
                 신고 이후 내용이 바뀜
               </Badge>
             )}
@@ -54,7 +54,7 @@ export function TargetCard({ target, reportedVersion }: { target: ReportTargetDe
             </Text>
           </Group>
         </Stack>
-        <Group gap={2} c="indigo" wrap="nowrap">
+        <Group gap={2} c="brand" wrap="nowrap">
           <Text size="xs">연결된 신고 보기</Text>
           <IconChevronRight size={16} />
         </Group>

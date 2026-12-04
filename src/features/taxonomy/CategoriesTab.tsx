@@ -60,7 +60,7 @@ export function CategoriesTab() {
                     {category.placeCount}곳 ({category.primaryPlaceCount})
                   </Table.Td>
                   <Table.Td>
-                    <Badge variant="light" color={category.active ? 'teal' : 'gray'}>
+                    <Badge variant="light" color={category.active ? 'green' : 'gray'}>
                       {category.active ? '사용' : '중지'}
                     </Badge>
                   </Table.Td>

@@ -115,17 +115,17 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
         const regionMissing = saved.place.region === null && (!original || write.position);
         if (regionMissing) {
           notifications.show({
-            color: 'yellow',
+            color: 'amber',
             title: '행정구역을 확인하지 못했습니다',
             message: '장소는 저장했습니다. 행정구역은 비워 두고 나중에 다시 조회합니다.',
           });
         }
         if (original) {
           form.reset(toFormValues(saved));
-          notifications.show({ color: 'teal', message: '저장했습니다.' });
+          notifications.show({ color: 'green', message: '저장했습니다.' });
         } else {
           guard.allowNextNavigation();
-          notifications.show({ color: 'teal', message: `'${saved.place.name}'을(를) 등록했습니다.` });
+          notifications.show({ color: 'green', message: `'${saved.place.name}'을(를) 등록했습니다.` });
           navigate(`/places/${saved.place.id}`, { replace: true });
         }
       },
@@ -369,7 +369,7 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
               )}
             </Group>
             {statusChanged && original && (
-              <Text size="sm" c="orange.8">
+              <Text size="sm" c="amber.6">
                 {BUSINESS_STATUS_LABELS[original.place.businessStatus]} →{' '}
                 {BUSINESS_STATUS_LABELS[values.businessStatus]}로 바꾸려면 이번 확인의 출처와 시각을 입력해 주세요.
               </Text>
@@ -524,7 +524,7 @@ function RegionBox({ region, pending, isNew }: { region: PlaceRegion | null; pen
             ))}
           </Group>
           {pending && (
-            <Text size="xs" c="orange.8" mt={4}>
+            <Text size="xs" c="amber.6" mt={4}>
               좌표가 바뀌었습니다. 저장하면 새 좌표로 다시 조회합니다.
             </Text>
           )}

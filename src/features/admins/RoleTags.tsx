@@ -84,7 +84,7 @@ function RoleTag({
   onRemove: (role: GrantableRole) => void;
 }) {
   const denial = roleChangeDenial(me, account, role);
-  const color = role === 'OWNER' ? 'dark' : 'indigo';
+  const color = role === 'OWNER' ? 'dark' : 'brand';
 
   // 제거할 수 없는 역할은 잠금 표시와 이유를 보여준다.
   if (denial) {
@@ -111,7 +111,7 @@ function RoleTag({
         <CloseButton
           size="xs"
           variant="transparent"
-          c="indigo"
+          c="brand"
           aria-label={`${role} 역할 해제`}
           disabled={busy}
           onClick={() => onRemove(role as GrantableRole)}

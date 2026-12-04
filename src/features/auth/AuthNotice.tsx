@@ -4,10 +4,10 @@ import { IconAlertCircle, IconCircleCheck, IconClockHour4, IconInfoCircle, IconL
 
 const TONES = {
   error: { color: 'red', icon: <IconAlertCircle /> },
-  warning: { color: 'orange', icon: <IconClockHour4 /> },
-  info: { color: 'blue', icon: <IconInfoCircle /> },
-  success: { color: 'teal', icon: <IconCircleCheck /> },
-  session: { color: 'blue', icon: <IconLock /> },
+  warning: { color: 'amber', icon: <IconClockHour4 /> },
+  info: { color: 'brand', icon: <IconInfoCircle /> },
+  success: { color: 'green', icon: <IconCircleCheck /> },
+  session: { color: 'brand', icon: <IconLock /> },
 } as const;
 
 export type AuthNoticeTone = keyof typeof TONES;

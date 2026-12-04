@@ -62,12 +62,12 @@ export function HomePage() {
       </Stack>
 
       {roles.length === 0 && (
-        <Alert color="yellow" icon={<IconAlertCircle />} title="부여된 역할이 없습니다">
+        <Alert color="amber" icon={<IconAlertCircle />} title="부여된 역할이 없습니다">
           사용할 수 있는 관리 기능이 없습니다. 필요한 역할은 OWNER 또는 SUPERADMIN에게 요청하세요.
         </Alert>
       )}
       {ownerOnly && (
-        <Alert color="blue" icon={<IconAlertCircle />} title="OWNER 역할만 가지고 있습니다">
+        <Alert color="brand" icon={<IconAlertCircle />} title="OWNER 역할만 가지고 있습니다">
           관리자 초대와 역할 관리만 할 수 있습니다. 신고 처리·장소 관리 같은 운영 업무에는 SUPERADMIN 역할도 필요합니다.
         </Alert>
       )}
@@ -239,7 +239,7 @@ function Panel({
     <Paper withBorder radius="md" p="md">
       <Group justify="space-between" mb="sm">
         <Text fw={600}>{title}</Text>
-        <Text component={Link} to={to} size="xs" c="indigo">
+        <Text component={Link} to={to} size="xs" c="brand">
           {linkLabel} →
         </Text>
       </Group>

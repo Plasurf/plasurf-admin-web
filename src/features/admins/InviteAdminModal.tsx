@@ -38,7 +38,7 @@ export function InviteAdminModal({
         onSuccess: (account) => {
           // 메일 접수 결과는 상세 화면에서 확인한다(pending → accepted·failed·unknown).
           notifications.show({
-            color: 'teal',
+            color: 'green',
             title: `${account.email}을(를) 초대했습니다`,
             message: 'IAP 허용 목록에도 이 사람의 Google 계정을 추가해야 관리자 화면에 들어올 수 있습니다.',
             autoClose: 8000,
@@ -103,11 +103,11 @@ export function InviteAdminModal({
             )}
           />
           {noRole && (
-            <Text size="xs" c="orange.8">
+            <Text size="xs" c="amber.6">
               역할 없이 초대하면 로그인해도 사용할 수 있는 기능이 없습니다.
             </Text>
           )}
-          <Alert color="blue" icon={<IconInfoCircle />} p="xs">
+          <Alert color="brand" icon={<IconInfoCircle />} p="xs">
             <Text size="xs">
               관리자 화면은 IAP 뒤에 있습니다. 초대한 사람의 Google 계정을 IAP 허용 목록에도 추가해야 합니다.
             </Text>

@@ -151,7 +151,7 @@ export function CategoryFormModal({
             </Alert>
           )}
           {stillPrimaryCount === null && deactivating && category.primaryPlaceCount > 0 && (
-            <Alert color="orange" icon={<IconAlertCircle />} title="먼저 대표 카테고리를 바꿔야 합니다">
+            <Alert color="amber" icon={<IconAlertCircle />} title="먼저 대표 카테고리를 바꿔야 합니다">
               <Stack gap="xs">
                 <Text size="sm">
                   {category.primaryPlaceCount}곳이 이 카테고리를 대표로 써서 지금은 비활성화할 수 없습니다.

@@ -182,7 +182,7 @@ function TargetReports({ target }: { target: ReportTargetSummary }) {
             <ReasonBadge reason={report.reason} />
             <Text size="sm">{formatDateTime(report.createdAt)} 접수</Text>
           </Group>
-          <Text size="xs" c="indigo">
+          <Text size="xs" c="brand">
             신고 내용 보기
           </Text>
         </Group>

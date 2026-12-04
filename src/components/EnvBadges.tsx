@@ -3,8 +3,8 @@ import { apiMode } from '../clients';
 
 const ENV = {
   local: { label: 'LOCAL', color: 'gray' },
-  development: { label: 'DEV', color: 'blue' },
-  staging: { label: 'STAGING', color: 'orange' },
+  development: { label: 'DEV', color: 'brand' },
+  staging: { label: 'STAGING', color: 'amber' },
   production: { label: 'PROD', color: 'red' },
 } as const;
 

@@ -73,7 +73,7 @@ export function LabelFormModal({ label, onClose }: { label: AdminLabel | null; o
             )}
           />
           {deactivating && label.placeCount > 0 && (
-            <Alert color="orange" icon={<IconAlertCircle />} title="사용 중인 레이블입니다">
+            <Alert color="amber" icon={<IconAlertCircle />} title="사용 중인 레이블입니다">
               장소 {label.placeCount}곳에 붙어 있습니다. 중지해도 이 장소들의 레이블은 그대로 남습니다.
             </Alert>
           )}

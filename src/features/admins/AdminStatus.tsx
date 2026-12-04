@@ -23,7 +23,7 @@ export function AdminStatusBadge({
 }) {
   if (account.status === 'active') {
     return (
-      <Badge color="teal" variant="light">
+      <Badge color="green" variant="light">
         활성
       </Badge>
     );
@@ -74,7 +74,7 @@ export function RoleBadges({ roleCodes }: { roleCodes: AdminAccountSummary['role
           key={role}
           size="md"
           variant={role === 'OWNER' ? 'filled' : 'light'}
-          color={role === 'OWNER' ? 'dark' : 'indigo'}
+          color={role === 'OWNER' ? 'dark' : 'brand'}
         >
           {role}
         </Badge>
@@ -84,10 +84,10 @@ export function RoleBadges({ roleCodes }: { roleCodes: AdminAccountSummary['role
 }
 
 const DELIVERY_COLORS: Record<InvitationDelivery['status'], string> = {
-  pending: 'blue',
-  accepted: 'teal',
+  pending: 'brand',
+  accepted: 'green',
   failed: 'red',
-  unknown: 'orange',
+  unknown: 'amber',
 };
 
 /** 초대 메일 발송 상태. accepted는 발송 서비스가 메일을 접수했다는 뜻이다. */

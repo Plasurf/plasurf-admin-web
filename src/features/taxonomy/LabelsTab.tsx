@@ -48,7 +48,7 @@ export function LabelsTab() {
                   </Table.Td>
                   <Table.Td>{label.placeCount}곳</Table.Td>
                   <Table.Td>
-                    <Badge variant="light" color={label.active ? 'teal' : 'gray'}>
+                    <Badge variant="light" color={label.active ? 'green' : 'gray'}>
                       {label.active ? '사용' : '중지'}
                     </Badge>
                   </Table.Td>

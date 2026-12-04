@@ -46,7 +46,7 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
       { adminId: account.id, role, grant },
       {
         onSuccess: () =>
-          notifications.show({ color: 'teal', message: `${role} 역할을 ${grant ? '부여' : '해제'}했습니다.` }),
+          notifications.show({ color: 'green', message: `${role} 역할을 ${grant ? '부여' : '해제'}했습니다.` }),
         onError: () =>
           notifications.show({ color: 'red', message: '역할을 바꾸지 못했습니다. 정보를 새로 불러왔습니다.' }),
       },
@@ -58,11 +58,11 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
         notifications.show(
           invitationDelivery.status === 'failed'
             ? {
-                color: 'yellow',
+                color: 'amber',
                 message: '새 링크는 만들었지만 메일 발송이 실패했습니다. 잠시 후 다시 재발급해 주세요.',
               }
             : {
-                color: 'teal',
+                color: 'green',
                 message: '재발급을 접수했습니다. 이전 링크는 더 이상 쓸 수 없고, 메일 발송 상태는 아래에서 확인합니다.',
               },
         ),
@@ -126,7 +126,7 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
                     </Text>
                   )}
                   {account.invitationDelivery?.status === 'unknown' && (
-                    <Text size="xs" c="orange.8">
+                    <Text size="xs" c="amber.6">
                       시한 안에 접수 여부를 확인하지 못했습니다. 메일이 도착하지 않았다면 재발급해 주세요.
                     </Text>
                   )}
@@ -198,7 +198,7 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
               <b>{account.email}</b>의 {pendingRevoke} 역할을 해제합니다. 다음 요청부터 해당 권한을 쓸 수 없습니다.
             </Text>
             {isMe && (
-              <Text size="sm" c="orange.8">
+              <Text size="sm" c="amber.6">
                 자신의 역할입니다. 해제하면 장소 관리·신고 처리 같은 운영 화면을 쓸 수 없게 됩니다. OWNER로서 다시
                 부여할 수 있습니다.
               </Text>

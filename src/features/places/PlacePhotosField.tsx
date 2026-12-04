@@ -123,7 +123,7 @@ export function PlacePhotosField({
     if (files.length === 0) return;
     if (files.length > remaining) {
       notifications.show({
-        color: 'yellow',
+        color: 'amber',
         message: `사진은 최대 ${PLACE_PHOTO_MAX}장입니다. ${files.length - Math.max(remaining, 0)}장은 올리지 않았습니다.`,
       });
     }
@@ -191,7 +191,7 @@ export function PlacePhotosField({
                   {index === 0 ? '대표' : index + 1}
                 </Badge>
                 {photo.kind === 'new' && (
-                  <Badge size="sm" color="teal" variant="filled">
+                  <Badge size="sm" color="green" variant="filled">
                     새 사진
                   </Badge>
                 )}
@@ -311,7 +311,7 @@ export function PlacePhotosField({
             <UnstyledButton
               type="button"
               bdrs="md"
-              bg={fileOver ? 'indigo.0' : 'transparent'}
+              bg={fileOver ? 'brand.0' : 'transparent'}
               style={{ border: '1px dashed var(--mantine-color-gray-5)' }}
               onClick={() => inputRef.current?.click()}
               onDragOver={(event) => {
