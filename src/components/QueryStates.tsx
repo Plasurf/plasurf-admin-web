@@ -1,4 +1,4 @@
-import { Alert, Button, Center, Group, Loader } from '@mantine/core';
+import { Alert, Button, Center, Group, Loader, Stack, Text } from '@mantine/core';
 import { IconAlertCircle, IconRefresh } from '@tabler/icons-react';
 import { isApiError } from '../clients/errors';
 
@@ -31,7 +31,10 @@ export function QueryError({
   return (
     <Alert color={status === 404 ? 'gray' : 'red'} icon={<IconAlertCircle />}>
       <Group justify="space-between" gap="sm">
-        <span>{message}</span>
+        <Stack gap={2}>
+          <span>{message}</span>
+          <RequestId error={error} />
+        </Stack>
         {retryable && onRetry && (
           <Button size="compact-sm" variant="light" leftSection={<IconRefresh size={14} />} onClick={onRetry}>
             다시 시도
@@ -39,5 +42,15 @@ export function QueryError({
         )}
       </Group>
     </Alert>
+  );
+}
+
+/** 문의할 때 쓸 요청 ID(X-Request-Id와 같은 값). 오류 본문에 있을 때만 보여준다. */
+export function RequestId({ error }: { error: unknown }) {
+  if (!isApiError(error) || !error.requestId) return null;
+  return (
+    <Text size="xs" c="dimmed" ff="monospace">
+      요청 ID {error.requestId}
+    </Text>
   );
 }

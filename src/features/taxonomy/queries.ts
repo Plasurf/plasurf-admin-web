@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useClients } from '../../clients/ClientProvider';
-import type { Page, PageParams } from '../../clients/ports';
+import { fetchAllPages } from '../../lib/fetchAllPages';
 import type { CategoryCreate, CategoryUpdate, LabelCreate, LabelUpdate } from '../../domain/taxonomy';
 
 export const taxonomyKeys = {
@@ -9,26 +9,17 @@ export const taxonomyKeys = {
   labels: ['taxonomy', 'labels'] as const,
 };
 
-/** 분류는 개수가 적으므로 모든 페이지를 이어 받아 한 목록으로 쓴다. */
-async function fetchAll<T>(fetchPage: (params: PageParams) => Promise<Page<T>>): Promise<T[]> {
-  const items: T[] = [];
-  let cursor: string | null = null;
-  do {
-    const page: Page<T> = await fetchPage({ cursor, limit: 100 });
-    items.push(...page.items);
-    cursor = page.nextCursor;
-  } while (cursor);
-  return items;
-}
-
 export function useCategories() {
   const { taxonomy } = useClients();
-  return useQuery({ queryKey: taxonomyKeys.categories, queryFn: () => fetchAll((p) => taxonomy.listCategories(p)) });
+  return useQuery({
+    queryKey: taxonomyKeys.categories,
+    queryFn: () => fetchAllPages((p) => taxonomy.listCategories(p)),
+  });
 }
 
 export function useLabels() {
   const { taxonomy } = useClients();
-  return useQuery({ queryKey: taxonomyKeys.labels, queryFn: () => fetchAll((p) => taxonomy.listLabels(p)) });
+  return useQuery({ queryKey: taxonomyKeys.labels, queryFn: () => fetchAllPages((p) => taxonomy.listLabels(p)) });
 }
 
 /** 분류 이름·아이콘이 바뀌면 장소 화면에도 반영되도록 장소 캐시도 무효화한다. */

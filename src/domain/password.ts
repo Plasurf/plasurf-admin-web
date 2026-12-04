@@ -9,7 +9,7 @@ import { textLength } from './text';
 export const PASSWORD_MIN_LENGTH = 15;
 export const PASSWORD_MAX_LENGTH = 128;
 
-export type PasswordRuleViolation = 'PASSWORD_TOO_SHORT' | 'PASSWORD_TOO_LONG';
+export type PasswordRuleViolation = 'TOO_SHORT' | 'TOO_LONG';
 
 /** 비밀번호는 앞뒤 공백을 유지한 채 NFC 코드 포인트 수를 센다. */
 export function codePointLength(value: string): number {
@@ -18,8 +18,8 @@ export function codePointLength(value: string): number {
 
 export function checkPasswordLength(password: string): PasswordRuleViolation | null {
   const length = codePointLength(password);
-  if (length < PASSWORD_MIN_LENGTH) return 'PASSWORD_TOO_SHORT';
-  if (length > PASSWORD_MAX_LENGTH) return 'PASSWORD_TOO_LONG';
+  if (length < PASSWORD_MIN_LENGTH) return 'TOO_SHORT';
+  if (length > PASSWORD_MAX_LENGTH) return 'TOO_LONG';
   return null;
 }
 

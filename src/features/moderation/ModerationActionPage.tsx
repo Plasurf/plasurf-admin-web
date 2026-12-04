@@ -8,7 +8,7 @@ import { notifications } from '@mantine/notifications';
 import { IconAlertCircle, IconExternalLink } from '@tabler/icons-react';
 import { isApiError } from '../../clients/errors';
 import { PageHeader } from '../../components/PageHeader';
-import { QueryError, SectionLoader } from '../../components/QueryStates';
+import { QueryError, SectionLoader, RequestId } from '../../components/QueryStates';
 import { applyServerFieldErrors } from '../../components/formErrors';
 import { formatDateTime } from '../../components/format';
 import { useUnsavedChangesGuard } from '../../components/useUnsavedChangesGuard';
@@ -193,6 +193,7 @@ function ActionForm({
           {genericError && (
             <Alert color="red" icon={<IconAlertCircle />}>
               기록하지 못했습니다. 잠시 후 다시 시도해 주세요.
+              <RequestId error={create.error} />
             </Alert>
           )}
 

@@ -1,3 +1,4 @@
+import { RequestId } from '../../components/QueryStates';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -107,6 +108,7 @@ export function InviteAdminModal({
           {showGenericError && (
             <Alert color="red" icon={<IconAlertCircle />}>
               초대하지 못했습니다. 잠시 후 다시 시도해 주세요.
+              <RequestId error={invite.error} />
             </Alert>
           )}
           <Text size="sm" c="dimmed">

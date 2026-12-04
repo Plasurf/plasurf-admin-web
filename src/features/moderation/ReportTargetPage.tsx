@@ -24,7 +24,7 @@ import {
   targetPath,
 } from './parts';
 import { latestRetention } from '../../domain/retention';
-import { useReportTarget, useReports, useSnapshots, useTargetActions } from './queries';
+import { useReportCounts, useReportTarget, useReports, useSnapshots, useTargetActions } from './queries';
 import { RetentionLabel } from './Retention';
 
 /** 신고 대상: 연결된 신고, 버전별 증빙, 조치 이력. 여기서 조치를 작성한다. */
@@ -56,6 +56,8 @@ function TargetDetail({ target }: { target: ReportTargetDetail }) {
   // 프로필 조치에는 그 프로필이 작성한 콘텐츠의 신고도 근거로 연결할 수 있다(작성 프로필 필터는 제안).
   const ownedReports = useReports({ ownerProfileId: target.targetId }, target.targetType === 'profile');
   const actions = useTargetActions(target.targetType, target.targetId);
+  // 수는 확정 API(GET /reports/summary)로 읽는다. 대상 상세(제안)의 값은 읽는 동안만 쓴다.
+  const counts = useReportCounts(target.targetType, target.targetId).data ?? target;
   const snapshotIds = [...new Set((reports.data ?? []).map((r) => r.snapshotId))];
   const snapshots = useSnapshots(snapshotIds);
   const canAct = hasPermission(admin.roleCodes, 'moderation:write');
@@ -91,8 +93,8 @@ function TargetDetail({ target }: { target: ReportTargetDetail }) {
       <Stack gap="lg">
         <Section title="요약">
           <SimpleGrid cols={{ base: 2, sm: 4 }}>
-            <Field label="신고">{target.reportCount}건</Field>
-            <Field label="고유 신고 계정">{target.uniqueReporterAccountCount}</Field>
+            <Field label="신고">{counts.reportCount}건</Field>
+            <Field label="고유 신고 계정">{counts.uniqueReporterAccountCount}</Field>
             <Field label="현재 상태">
               {target.current.state === 'deleted' ? '삭제됨' : `게시 중 · v${target.current.version}`}
             </Field>

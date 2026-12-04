@@ -24,7 +24,7 @@ import { useClients } from '../../clients/ClientProvider';
 import { isApiError } from '../../clients/errors';
 import { CategoryIcon } from '../../components/CategoryIcon';
 import { PageHeader } from '../../components/PageHeader';
-import { QueryError, SectionLoader } from '../../components/QueryStates';
+import { QueryError, SectionLoader, RequestId } from '../../components/QueryStates';
 import { applyServerFieldErrors } from '../../components/formErrors';
 import { toKstInput } from '../../components/format';
 import { useUnsavedChangesGuard } from '../../components/useUnsavedChangesGuard';
@@ -282,6 +282,7 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
           {showGenericError && (
             <Alert color="red" icon={<IconAlertCircle />}>
               저장하지 못했습니다. 잠시 후 다시 시도해 주세요.
+              <RequestId error={mutation.error} />
             </Alert>
           )}
 

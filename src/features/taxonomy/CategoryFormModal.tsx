@@ -1,3 +1,4 @@
+import { RequestId } from '../../components/QueryStates';
 import { Link } from 'react-router';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -78,6 +79,7 @@ export function CategoryFormModal({
           {showGenericError && (
             <Alert color="red" icon={<IconAlertCircle />}>
               저장하지 못했습니다. 잠시 후 다시 시도해 주세요.
+              <RequestId error={save.error} />
             </Alert>
           )}
           <TextInput

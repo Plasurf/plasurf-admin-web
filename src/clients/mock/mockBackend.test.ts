@@ -128,9 +128,9 @@ describe('mock 비밀번호 재설정', () => {
     const { token } = latestToken(backend, 'PASSWORD_RESET');
 
     const short = await failure(backend.auth.resetPassword({ token, password: 'short' }));
-    expect(short.fieldErrors).toEqual([{ field: 'password', code: 'PASSWORD_TOO_SHORT' }]);
+    expect(short.fieldErrors).toEqual([{ field: 'password', code: 'TOO_SHORT' }]);
     const common = await failure(backend.auth.resetPassword({ token, password: '123456789012345' }));
-    expect(common.fieldErrors).toEqual([{ field: 'password', code: 'PASSWORD_TOO_COMMON' }]);
+    expect(common.fieldErrors).toEqual([{ field: 'password', code: 'BLOCKED' }]);
     await backend.auth.resetPassword({ token, password: NEW_PASSWORD });
   });
 

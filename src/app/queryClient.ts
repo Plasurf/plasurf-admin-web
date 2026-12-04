@@ -24,7 +24,16 @@ export function createQueryClient() {
   };
 
   const queryClient: QueryClient = new QueryClient({
-    queryCache: new QueryCache({ onError: handleError }),
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        // 이어 읽던 커서가 무효가 되면(400 INVALID_CURSOR) 커서를 버리고 첫 페이지부터 다시 읽는다.
+        if (isApiError(error) && error.code === 'INVALID_CURSOR') {
+          void queryClient.resetQueries({ queryKey: query.queryKey, exact: true });
+          return;
+        }
+        handleError(error);
+      },
+    }),
     mutationCache: new MutationCache({
       onError: (error, _variables, _context, mutation) => {
         if (!mutation.meta?.skipSessionExpiry) handleError(error);

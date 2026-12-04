@@ -1,10 +1,44 @@
 import { imageContentType } from '../../domain/image';
+import { ApiError } from '../errors';
 import type { AdminClients } from '../ports';
 import type { MockBackend } from './mockBackend';
 
+/**
+ * 실제 서버는 요청마다 요청 ID를 발급하고 오류 본문의 requestId로 돌려준다(design/api/README.md#오류와-재시도).
+ * mock도 모든 오류에 요청 ID를 붙인다.
+ */
+function withRequestIds(clients: AdminClients): AdminClients {
+  const wrap =
+    (fn: (...args: unknown[]) => Promise<unknown>) =>
+    async (...args: unknown[]) => {
+      try {
+        return await fn(...args);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.requestId) throw error;
+        throw new ApiError(error.status, error.code, error.message, {
+          fieldErrors: error.fieldErrors,
+          retryAfterSeconds: error.retryAfterSeconds ?? undefined,
+          details: error.details,
+          requestId: `req_mock_${crypto.randomUUID().slice(0, 8)}`,
+        });
+      }
+    };
+  return Object.fromEntries(
+    Object.entries(clients).map(([name, client]) => [
+      name,
+      Object.fromEntries(
+        Object.entries(client as Record<string, (...args: unknown[]) => Promise<unknown>>).map(([method, fn]) => [
+          method,
+          wrap(fn),
+        ]),
+      ),
+    ]),
+  ) as unknown as AdminClients;
+}
+
 export function createMockClients(backend: MockBackend): AdminClients {
   const { auth, adminAccounts, places, taxonomy, moderation } = backend;
-  return {
+  return withRequestIds({
     auth: {
       login: (input) => auth.login(input),
       logout: () => auth.logout(),
@@ -54,5 +88,5 @@ export function createMockClients(backend: MockBackend): AdminClients {
       createLabel: (input) => taxonomy.createLabel(input),
       updateLabel: (code, input) => taxonomy.updateLabel(code, input),
     },
-  };
+  });
 }

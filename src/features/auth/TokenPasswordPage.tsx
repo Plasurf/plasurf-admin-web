@@ -1,3 +1,4 @@
+import { RequestId } from '../../components/QueryStates';
 import type { ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useForm } from 'react-hook-form';
@@ -114,7 +115,10 @@ function TokenPasswordForm({
           </Text>
         )}
         {showGenericError && (
-          <AuthNotice tone="error">{genericErrorMessage(isApiError(error) ? error.status : undefined)}</AuthNotice>
+          <AuthNotice tone="error">
+            {genericErrorMessage(isApiError(error) ? error.status : undefined)}
+            <RequestId error={error} />
+          </AuthNotice>
         )}
         <NewPasswordFields form={form} />
         <Button type="submit" loading={mutation.isPending} fullWidth>

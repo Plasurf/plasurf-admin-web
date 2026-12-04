@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useClients } from '../../clients/ClientProvider';
-import type { Page, PageParams } from '../../clients/ports';
 import type { RoleCode } from '../../domain/admin';
-import type { AdminAccountSummary, InviteAdminInput } from '../../domain/adminAccounts';
+import type { InviteAdminInput } from '../../domain/adminAccounts';
 import { fetchAllPages } from '../../lib/fetchAllPages';
 import { sessionQueryKey } from '../auth/session';
 
@@ -16,24 +15,12 @@ export const adminKeys = {
   roleHistory: (adminId: string) => ['admins', 'roleHistory', adminId] as const,
 };
 
-/** 운영 조직의 관리자는 많지 않으므로 모든 페이지를 이어 받는다. */
-async function fetchAll(fetchPage: (params: PageParams) => Promise<Page<AdminAccountSummary>>) {
-  const items: AdminAccountSummary[] = [];
-  let cursor: string | null = null;
-  do {
-    const page: Page<AdminAccountSummary> = await fetchPage({ cursor, limit: 100 });
-    items.push(...page.items);
-    cursor = page.nextCursor;
-  } while (cursor);
-  return items;
-}
-
 export function useAdminAccounts(enabled = true) {
   const { adminAccounts } = useClients();
   return useQuery({
     queryKey: adminKeys.list,
     enabled,
-    queryFn: () => fetchAll((p) => adminAccounts.list(p)),
+    queryFn: () => fetchAllPages((p) => adminAccounts.list(p)),
     refetchInterval: (query) =>
       query.state.data?.some((a) => a.invitationDelivery?.status === 'pending') ? DELIVERY_POLL_MS : false,
   });

@@ -315,8 +315,7 @@ export function createAuthApi(store: MockStore) {
 
   function assertNewPassword(password: string) {
     const violation =
-      checkPasswordLength(password) ??
-      (MOCK_COMMON_PASSWORDS.includes(password.normalize('NFC')) ? 'PASSWORD_TOO_COMMON' : null);
+      checkPasswordLength(password) ?? (MOCK_COMMON_PASSWORDS.includes(password.normalize('NFC')) ? 'BLOCKED' : null);
     if (violation) {
       throw new ApiError(400, 'PASSWORD_INVALID', '사용할 수 없는 비밀번호입니다.', {
         fieldErrors: [{ field: 'password', code: violation }],

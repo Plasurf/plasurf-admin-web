@@ -10,10 +10,11 @@ import {
   hasSurroundingWhitespace,
 } from '../../domain/password';
 
+/** fieldErrors의 password 코드 (design/api/README.md#비밀번호와-사용자명-오류) */
 const PASSWORD_MESSAGES: Record<string, string> = {
-  PASSWORD_TOO_SHORT: `${PASSWORD_MIN_LENGTH}자 이상 입력해 주세요.`,
-  PASSWORD_TOO_LONG: `${PASSWORD_MAX_LENGTH}자 이하로 입력해 주세요.`,
-  PASSWORD_TOO_COMMON: '흔하거나 유출된 비밀번호라 사용할 수 없습니다. 다른 비밀번호를 입력해 주세요.',
+  TOO_SHORT: `${PASSWORD_MIN_LENGTH}자 이상 입력해 주세요.`,
+  TOO_LONG: `${PASSWORD_MAX_LENGTH}자 이하로 입력해 주세요.`,
+  BLOCKED: '흔하거나 유출된 비밀번호라 사용할 수 없습니다. 다른 비밀번호를 입력해 주세요.',
 };
 
 export function passwordMessage(code: string): string {

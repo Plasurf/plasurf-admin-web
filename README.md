@@ -112,7 +112,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 | 항목 | 현재 동작 |
 |---|---|
 | 새 비밀번호 입력 | 새 비밀번호 + 확인 입력. 글자 수는 NFC 코드 포인트로 세어 표시하고 15~128자를 화면에서도 검사한다. 앞뒤 공백이 있으면 "공백도 포함된다"고 알린다. |
-| 흔한·유출 비밀번호 | 서버가 판정하고 화면은 필드 오류로 보여준다. |
+| 흔한·유출 비밀번호 | 서버가 판정하고 화면은 필드 오류로 보여준다(`PASSWORD_INVALID`의 `password` 코드 `TOO_SHORT`·`TOO_LONG`·`BLOCKED`). |
 | 재설정 요청 결과 | 계정 존재 여부와 관계없이 같은 안내. mock은 ACTIVE 계정에만 메일을 보낸다. 재요청하면 이전 링크는 폐기된다. 직전 60분 동안 요청자당 10회를 넘으면 `429`와 남은 대기 시간을 보여주고 요청을 막는다. 같은 이메일로 3회를 넘으면 같은 안내를 하고 발송만 생략한다(mock은 이 브라우저를 요청자 한 명으로 본다). |
 | 재설정 완료 | 자동 로그인하지 않고 `/login?reason=password-reset`으로 보낸다. 해당 관리자의 기존 세션은 모두 폐기된다. |
 | 초대 수락 완료 | 자동 로그인하지 않고 `/login?reason=activated`로 보낸다. |
@@ -175,6 +175,10 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 
 ### 확정 계약으로 반영함 (design/api/admin.md)
 
+- **공통 오류와 페이지**: 오류 본문의 `requestId`(`X-Request-Id`와 같은 값)를 오류 안내 아래에 "요청 ID"로 보여준다(mock도 붙인다). `limit`는 1~100(벗어나면 `400 VALIDATION_FAILED`), 쓸 수 없는 커서는 `400 INVALID_CURSOR`이고 화면은 커서를 버리고 첫 페이지부터 다시 읽는다.
+- **비밀번호 오류**: `400 PASSWORD_INVALID`와 `password` 필드 코드 `TOO_SHORT`·`TOO_LONG`·`BLOCKED`.
+- **분류 사용 수**: `AdminCategory.placeCount`·`primaryPlaceCount`, `AdminLabel.placeCount`. 폐업·휴업 장소도 센다.
+- **대상별 신고 수**: `GET /reports/summary` → `{ reportCount, uniqueReporterAccountCount }`. 신고 대상 화면의 수는 이 API로 읽는다.
 - **카테고리 아이콘**: `AdminCategory.iconCode`. 등록 시 필수, 수정은 바꿀 때만 보낸다. 선택지는 coffee·utensils·wine·book·palette·trees.
 - **카테고리 비활성화**: 대표로 쓰는 장소가 있으면 `409 CATEGORY_STILL_PRIMARY`와 `details.affectedPlaceCount`. 화면은 개수와 "대표로 쓰는 장소 보기"(`/places?category=코드`, `primaryCategoryCode` 검색)로 안내한다. 일반 카테고리 연결은 유지된다.
 - **장소 검색 `primaryCategoryCode`**: 장소 목록에 대표 카테고리 필터를 추가했다.
@@ -203,7 +207,6 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **목록 전체 개수**: 홈 요약 숫자를 위해 지금은 페이지를 모두 받아 센다. 페이지 응답의 `totalCount`나 운영 요약 API가 있으면 좋다.
 
 - **역할 이력** (제안 `GET /admins/{adminId}/role-assignments`): `admin_role_assignments`와 같은 구조(`roleCode`, `grantedAt`, `grantedBy`, `revokedAt`, `revokedBy`), 최근 부여 순, 계정의 전체 이력. decisions.md의 "역할 이력 표시"(제공 여부·조회 범위) 결정에 쓴다.
-- **분류 사용 수**: 저장 전 영향 범위를 보여주는 `placeCount`·`primaryPlaceCount`(mock만 제공. 없으면 서버 409로만 안내된다).
 - **장소 수정**: 영업 상태가 실제로 바뀔 때 확인 출처·시각 검증 기준.
 - **카테고리 목록 페이지**: 확정 계약대로 `nextCursor`를 따라 모든 페이지를 이어 받아 선택 목록을 만든다.
 

@@ -13,14 +13,14 @@ describe('비밀번호 길이 기준', () => {
   });
 
   it('15~128자를 허용한다', () => {
-    expect(checkPasswordLength('a'.repeat(14))).toBe('PASSWORD_TOO_SHORT');
+    expect(checkPasswordLength('a'.repeat(14))).toBe('TOO_SHORT');
     expect(checkPasswordLength('a'.repeat(15))).toBeNull();
     expect(checkPasswordLength('a'.repeat(128))).toBeNull();
-    expect(checkPasswordLength('a'.repeat(129))).toBe('PASSWORD_TOO_LONG');
+    expect(checkPasswordLength('a'.repeat(129))).toBe('TOO_LONG');
   });
 
   it('이모지 15개는 UTF-16 length가 30이어도 15자다', () => {
-    expect(checkPasswordLength('😀'.repeat(14))).toBe('PASSWORD_TOO_SHORT');
+    expect(checkPasswordLength('😀'.repeat(14))).toBe('TOO_SHORT');
     expect(checkPasswordLength('😀'.repeat(15))).toBeNull();
   });
 

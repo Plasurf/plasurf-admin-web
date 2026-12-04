@@ -9,6 +9,7 @@ export const moderationKeys = {
   target: (type: ReportTargetType, id: string) => ['moderation', 'target', type, id] as const,
   reports: (params: ReportListParams) => ['moderation', 'reports', params] as const,
   report: (id: string) => ['moderation', 'report', id] as const,
+  counts: (type: ReportTargetType, id: string) => ['moderation', 'counts', type, id] as const,
   snapshot: (id: string) => ['moderation', 'snapshot', id] as const,
   actions: (params: object) => ['moderation', 'actions', params] as const,
 };
@@ -35,6 +36,12 @@ export function useRestrictedTargets() {
 export function useReportTarget(type: ReportTargetType, id: string) {
   const { moderation } = useClients();
   return useQuery({ queryKey: moderationKeys.target(type, id), queryFn: () => moderation.getTarget(type, id) });
+}
+
+/** GET /reports/summary (확정): 대상의 신고 수와 계정 단위 고유 신고자 수 */
+export function useReportCounts(type: ReportTargetType, id: string) {
+  const { moderation } = useClients();
+  return useQuery({ queryKey: moderationKeys.counts(type, id), queryFn: () => moderation.getReportCounts(type, id) });
 }
 
 export function useReports(params: ReportListParams, enabled = true) {
