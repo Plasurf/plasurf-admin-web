@@ -86,10 +86,48 @@ export function invitationDeliveryView(admin: MockAdminRecord, now: number) {
     : { status: delivery.outcome, updatedAt: delivery.resolveAt };
 }
 
-/** 역할을 바꾼 뒤 호출한다. 초대 권한을 잃은 관리자가 보낸 미사용 초대 링크를 폐기한다. */
-export function applyRoleChange(draft: MockState, now: number, adminId: string, roleCodes: RoleCode[]) {
+/** 역할 부여 이력 한 행을 남긴다. */
+export function recordRoleGrant(
+  draft: MockState,
+  now: number,
+  adminId: string,
+  roleCode: RoleCode,
+  actorId: string | null,
+) {
+  draft.roleAssignments.push({
+    id: crypto.randomUUID(),
+    adminId,
+    roleCode,
+    grantedBy: actorId,
+    grantedAt: new Date(now).toISOString(),
+    revokedBy: null,
+    revokedAt: null,
+  });
+}
+
+/**
+ * 역할을 바꾼다. 부여는 새 이력 행, 해제는 현재 행에 해제자·시각을 남긴다(계정과 이력은 유지).
+ * 초대 권한을 잃으면 그 관리자가 보낸 미사용 초대 링크를 폐기한다.
+ */
+export function applyRoleChange(
+  draft: MockState,
+  now: number,
+  adminId: string,
+  roleCodes: RoleCode[],
+  actorId: string | null,
+) {
   const admin = draft.admins.find((a) => a.id === adminId);
   if (!admin) return;
+  for (const role of roleCodes.filter((r) => !admin.roleCodes.includes(r))) {
+    recordRoleGrant(draft, now, adminId, role, actorId);
+  }
+  for (const role of admin.roleCodes.filter((r) => !roleCodes.includes(r))) {
+    const current = draft.roleAssignments.find((a) => a.adminId === adminId && a.roleCode === role && !a.revokedAt);
+    if (current) {
+      current.revokedAt = new Date(now).toISOString();
+      current.revokedBy = actorId;
+    }
+  }
   admin.roleCodes = roleCodes;
   if (hasPermission(roleCodes, 'admins:manage')) return;
   for (const token of draft.tokens) {
@@ -103,7 +141,14 @@ export function seedAuthState(
   now: number,
 ): Pick<
   MockState,
-  'admins' | 'sessions' | 'currentSessionId' | 'throttles' | 'tokens' | 'outbox' | 'emailDeliveryOutcome'
+  | 'admins'
+  | 'roleAssignments'
+  | 'sessions'
+  | 'currentSessionId'
+  | 'throttles'
+  | 'tokens'
+  | 'outbox'
+  | 'emailDeliveryOutcome'
 > {
   const admin = (id: string, email: string, status: MockAdminRecord['status'], roleCodes: RoleCode[]) => ({
     id,
@@ -114,11 +159,36 @@ export function seedAuthState(
     createdAt: '2026-11-01T00:00:00.000Z',
     activatedAt: status === 'ACTIVE' ? '2026-11-01T01:00:00.000Z' : null,
   });
+  const assignment = (
+    n: number,
+    adminId: string,
+    roleCode: RoleCode,
+    grantedBy: string | null,
+    grantedAt: string,
+    revokedBy: string | null = null,
+    revokedAt: string | null = null,
+  ) => ({
+    id: `37000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    adminId,
+    roleCode,
+    grantedBy,
+    grantedAt,
+    revokedBy,
+    revokedAt,
+  });
   const seeded = {
     admins: [
       admin(OWNER_ID, 'owner@plasurf.test', 'ACTIVE', ['OWNER', 'SUPERADMIN']),
       admin(SUPER_ID, 'super@plasurf.test', 'ACTIVE', ['SUPERADMIN']),
       admin(INVITED_ID, 'invited@plasurf.test', 'INVITED', ['SUPERADMIN']),
+    ],
+    // 역할 이력: 최초 OWNER는 초기 설정(부여자 없음), super@는 해제 후 재부여된 이력이 있다.
+    roleAssignments: [
+      assignment(1, OWNER_ID, 'OWNER', null, '2026-11-01T00:00:00.000Z'),
+      assignment(2, OWNER_ID, 'SUPERADMIN', null, '2026-11-01T00:00:00.000Z'),
+      assignment(3, SUPER_ID, 'SUPERADMIN', OWNER_ID, '2026-11-01T01:00:00.000Z', OWNER_ID, '2026-11-10T05:00:00.000Z'),
+      assignment(4, SUPER_ID, 'SUPERADMIN', OWNER_ID, '2026-11-12T02:00:00.000Z'),
+      assignment(5, INVITED_ID, 'SUPERADMIN', SUPER_ID, new Date(now).toISOString()),
     ],
     sessions: [],
     currentSessionId: null,
@@ -321,7 +391,8 @@ export function createAuthApi(store: MockStore) {
         const admin = draft.admins.find((a) => a.id === adminId);
         if (!admin) return;
         const others = admin.roleCodes.filter((r) => r !== role);
-        applyRoleChange(draft, now(), adminId, enabled ? [...others, role] : others);
+        // 개발 패널의 변경은 부여·해제자를 비워 둔다(시스템).
+        applyRoleChange(draft, now(), adminId, enabled ? [...others, role] : others, null);
       });
     },
     /** 관리자 관리 화면이 생기기 전까지 OWNER 이름으로 초대 링크를 재발급한다. */

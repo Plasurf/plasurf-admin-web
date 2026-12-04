@@ -119,7 +119,7 @@ describe('mock 관리자 상세', () => {
     expect(invited).toMatchObject({
       status: 'invited',
       activatedAt: null,
-      invitationIssuedByEmail: 'super@plasurf.test',
+      invitationIssuedBy: { id: ids.super, email: 'super@plasurf.test' },
     });
     expect((await backend.adminAccounts.get(ids.owner)).activatedAt).not.toBeNull();
     expect((await failure(backend.adminAccounts.get('nope'))).status).toBe(404);
@@ -130,5 +130,41 @@ describe('mock 관리자 상세', () => {
     const token = backend.getState().tokens.find((t) => t.adminId === ids.invited)!;
     await backend.auth.acceptInvitation({ token: token.token, password: 'a long enough password' });
     expect((await backend.adminAccounts.get(ids.invited)).activatedAt).not.toBeNull();
+  });
+});
+
+describe('mock 역할 이력 (제안 API)', () => {
+  it('seed: super@는 해제 후 재부여된 이력이 최근 부여 순으로 나온다', async () => {
+    const { backend, ids } = await as('owner@plasurf.test');
+    const { items } = await backend.adminAccounts.listRoleAssignments(ids.super);
+    expect(items.map((a) => [a.grantedBy?.email, a.revokedBy?.email ?? null])).toEqual([
+      ['owner@plasurf.test', null],
+      ['owner@plasurf.test', 'owner@plasurf.test'],
+    ]);
+  });
+
+  it('해제는 현재 행에 해제자를 남기고, 재부여는 새 행을 만든다', async () => {
+    const { backend, ids } = await as('owner@plasurf.test');
+    await backend.adminAccounts.revokeRole(ids.super, 'SUPERADMIN');
+    await backend.adminAccounts.grantRole(ids.super, 'SUPERADMIN');
+    const { items } = await backend.adminAccounts.listRoleAssignments(ids.super);
+    expect(items).toHaveLength(3);
+    expect(items[0]).toMatchObject({ revokedAt: null, grantedBy: { email: 'owner@plasurf.test' } });
+    expect(items[1]).toMatchObject({ revokedBy: { email: 'owner@plasurf.test' } });
+  });
+
+  it('초대하면 초기 역할의 부여 이력이 초대한 관리자로 남는다', async () => {
+    const { backend } = await as('super@plasurf.test');
+    const account = await backend.adminAccounts.invite({ email: 'h@plasurf.test', roleCodes: ['SUPERADMIN'] });
+    const { items } = await backend.adminAccounts.listRoleAssignments(account.id);
+    expect(items.map((a) => [a.roleCode, a.grantedBy?.email])).toEqual([['SUPERADMIN', 'super@plasurf.test']]);
+  });
+
+  it('최초 OWNER는 초기 설정(부여자 없음)', async () => {
+    const { backend, ids } = await as('owner@plasurf.test');
+    const owner = (await backend.adminAccounts.listRoleAssignments(ids.owner)).items.find(
+      (a) => a.roleCode === 'OWNER',
+    );
+    expect(owner?.grantedBy).toBeNull();
   });
 });

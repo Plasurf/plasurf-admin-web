@@ -6,12 +6,21 @@ import {
   roleChangeDenial,
   type AdminAccountDetail,
   type AdminAccountSummary,
+  type AdminRef,
+  type AdminRoleAssignment,
   type InvitationDelivery,
   type InviteAdminInput,
 } from '../../domain/adminAccounts';
 import { ApiError } from '../errors';
 import type { PageParams } from '../ports/common';
-import { applyRoleChange, invitationDeliveryView, issueToken, isUnused, requirePermission } from './authApi';
+import {
+  applyRoleChange,
+  invitationDeliveryView,
+  issueToken,
+  isUnused,
+  recordRoleGrant,
+  requirePermission,
+} from './authApi';
 import { paginate } from './paginate';
 import type { MockAdminRecord, MockState, MockStore } from './store';
 
@@ -61,6 +70,30 @@ export function createAdminsApi(store: MockStore) {
       );
     },
 
+    /** 제안 GET /admins/{adminId}/role-assignments: 역할 부여·해제 이력, 최근 부여 순 */
+    async listRoleAssignments(adminId: string, params?: PageParams) {
+      await store.respond();
+      requirePermission(store, 'admins:manage');
+      const state = store.getState();
+      if (!state.admins.some((a) => a.id === adminId)) throw notFound();
+      const ref = (id: string | null): AdminRef | null => {
+        const admin = id ? state.admins.find((a) => a.id === id) : undefined;
+        return admin ? { id: admin.id, email: admin.email } : null;
+      };
+      const items: AdminRoleAssignment[] = state.roleAssignments
+        .filter((a) => a.adminId === adminId)
+        .sort((a, b) => b.grantedAt.localeCompare(a.grantedAt) || b.id.localeCompare(a.id))
+        .map((a) => ({
+          id: a.id,
+          roleCode: a.roleCode,
+          grantedAt: a.grantedAt,
+          grantedBy: ref(a.grantedBy),
+          revokedAt: a.revokedAt,
+          revokedBy: ref(a.revokedBy),
+        }));
+      return paginate(items, params, 50);
+    },
+
     async get(adminId: string): Promise<AdminAccountDetail> {
       await store.respond();
       requirePermission(store, 'admins:manage');
@@ -72,7 +105,7 @@ export function createAdminsApi(store: MockStore) {
       return {
         ...toSummary(admin, state, now()),
         activatedAt: admin.activatedAt ?? null,
-        invitationIssuedByEmail: issuer?.email ?? null,
+        invitationIssuedBy: issuer ? { id: issuer.id, email: issuer.email } : null,
       };
     },
 
@@ -105,6 +138,7 @@ export function createAdminsApi(store: MockStore) {
       // 계정·부여 역할·링크를 함께 저장한다.
       store.update((draft) => {
         draft.admins.push(admin);
+        for (const role of roles) recordRoleGrant(draft, now(), admin.id, role, actor.id);
         issueToken(draft, now(), admin.id, 'INVITATION', actor.id);
       });
       const state = store.getState();
@@ -135,7 +169,7 @@ export function createAdminsApi(store: MockStore) {
       const actor = requirePermission(store, 'admins:manage');
       const target = assertCanChange(actor, adminId, roleCode);
       if (target.roleCodes.includes(roleCode)) return; // 이미 있으면 그대로 성공
-      store.update((draft) => applyRoleChange(draft, now(), adminId, [...target.roleCodes, roleCode]));
+      store.update((draft) => applyRoleChange(draft, now(), adminId, [...target.roleCodes, roleCode], actor.id));
     },
 
     async revokeRole(adminId: string, roleCode: RoleCode): Promise<void> {
@@ -150,6 +184,7 @@ export function createAdminsApi(store: MockStore) {
           now(),
           adminId,
           target.roleCodes.filter((r) => r !== roleCode),
+          actor.id,
         ),
       );
     },

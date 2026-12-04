@@ -29,11 +29,27 @@ export const INVITATION_DELIVERY_LABELS: Record<InvitationDeliveryStatus, string
   unknown: '접수 확인 불가',
 };
 
-/** 관리자 상세 (제안: GET /admins/{adminId}) */
+/** GET /admins/{adminId} (design/api/admin.md) */
 export interface AdminAccountDetail extends AdminAccountSummary {
   activatedAt: string | null;
-  /** 현재 미사용 초대 링크를 보낸 관리자 */
-  invitationIssuedByEmail: string | null;
+  /** 표시 중인 초대 링크를 발급한 관리자. 링크나 발급자가 없으면 null */
+  invitationIssuedBy: AdminRef | null;
+}
+
+export interface AdminRef {
+  id: string;
+  email: string;
+}
+
+/** 제안: GET /admins/{adminId}/role-assignments 항목. design/data-model.md의 admin_role_assignments */
+export interface AdminRoleAssignment {
+  id: string;
+  roleCode: RoleCode;
+  grantedAt: string;
+  /** 초기 시스템 발급이면 null */
+  grantedBy: AdminRef | null;
+  revokedAt: string | null;
+  revokedBy: AdminRef | null;
 }
 
 export interface InviteAdminInput {

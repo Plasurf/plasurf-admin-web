@@ -3,6 +3,7 @@ import { useClients } from '../../clients/ClientProvider';
 import type { Page, PageParams } from '../../clients/ports';
 import type { RoleCode } from '../../domain/admin';
 import type { AdminAccountSummary, InviteAdminInput } from '../../domain/adminAccounts';
+import { fetchAllPages } from '../../lib/fetchAllPages';
 import { sessionQueryKey } from '../auth/session';
 
 /** 초대 메일 접수 결과를 기다리는 동안 다시 읽는 간격 */
@@ -12,6 +13,7 @@ export const adminKeys = {
   all: ['admins'] as const,
   list: ['admins', 'list'] as const,
   detail: (adminId: string) => ['admins', 'detail', adminId] as const,
+  roleHistory: (adminId: string) => ['admins', 'roleHistory', adminId] as const,
 };
 
 /** 운영 조직의 관리자는 많지 않으므로 모든 페이지를 이어 받는다. */
@@ -43,6 +45,15 @@ export function useAdminAccount(adminId: string) {
     queryKey: adminKeys.detail(adminId),
     queryFn: () => adminAccounts.get(adminId),
     refetchInterval: (query) => (query.state.data?.invitationDelivery?.status === 'pending' ? DELIVERY_POLL_MS : false),
+  });
+}
+
+/** 역할 부여·해제 이력(제안 API). 역할을 바꾸면 adminKeys.all 무효화로 다시 읽는다. */
+export function useRoleAssignments(adminId: string) {
+  const { adminAccounts } = useClients();
+  return useQuery({
+    queryKey: adminKeys.roleHistory(adminId),
+    queryFn: () => fetchAllPages((p) => adminAccounts.listRoleAssignments(adminId, p)),
   });
 }
 

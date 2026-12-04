@@ -35,3 +35,22 @@ test('OWNER는 자신의 SUPERADMIN을 태그로 해제하고 다시 추가한�
   await page.getByRole('menuitem', { name: /SUPERADMIN/ }).click();
   await expect(placesNav).toBeVisible();
 });
+
+test('역할 이력: 해제와 재부여가 누가 언제 했는지와 함께 쌓인다', async ({ page }) => {
+  await login(page, '/admins', 'owner@plasurf.test');
+  await page.getByRole('row').filter({ hasText: 'super@plasurf.test' }).click();
+
+  // seed: 한 번 해제됐다가 재부여된 이력
+  await expect(page.getByText('SUPERADMIN 해제')).toHaveCount(1);
+  await expect(page.getByText('현재 보유')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'SUPERADMIN 역할 해제' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '해제' }).click();
+  await expect(page.getByText('SUPERADMIN 해제')).toHaveCount(2);
+  await expect(page.getByText('현재 보유')).toHaveCount(0);
+
+  await page.getByRole('button', { name: '역할' }).click();
+  await page.getByRole('menuitem', { name: /SUPERADMIN/ }).click();
+  await expect(page.getByText('현재 보유')).toHaveCount(1);
+  await expect(page.getByText(/owner@plasurf\.test$/).first()).toBeVisible();
+});

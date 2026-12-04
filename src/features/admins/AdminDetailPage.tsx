@@ -11,6 +11,7 @@ import { PERMISSION_LABELS, permissionsOf } from '../../domain/permissions';
 import { useCurrentSession } from '../auth/session';
 import { AdminStatusBadge, DeliveryBadge, invitationText } from './AdminStatus';
 import { useAdminAccount, useChangeRole, useReissueInvitation } from './queries';
+import { RoleHistory } from './RoleHistory';
 import { RoleTags } from './RoleTags';
 
 export function AdminDetailPage() {
@@ -130,9 +131,9 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
                       시한 안에 접수 여부를 확인하지 못했습니다. 메일이 도착하지 않았다면 재발급해 주세요.
                     </Text>
                   )}
-                  {account.invitationIssuedByEmail && (
+                  {account.invitationIssuedBy && (
                     <Text size="xs" c="dimmed">
-                      초대한 관리자: {account.invitationIssuedByEmail}
+                      초대한 관리자: {account.invitationIssuedBy.email}
                     </Text>
                   )}
                   <Text size="xs" c="dimmed">
@@ -183,6 +184,10 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
               OWNER만으로는 장소 관리·신고 처리 같은 운영 업무를 할 수 없습니다. SUPERADMIN 역할도 필요합니다.
             </Text>
           )}
+        </Section>
+
+        <Section title="역할 이력" description="누가 언제 역할을 부여·해제했는지 보여줍니다. 해제해도 이력은 남습니다.">
+          <RoleHistory adminId={account.id} />
         </Section>
       </Stack>
 

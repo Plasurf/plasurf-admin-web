@@ -19,6 +19,18 @@ export interface MockAdminRecord {
   invitationDelivery?: { requestedAt: string; outcome: 'accepted' | 'failed' | 'unknown'; resolveAt: string } | null;
 }
 
+/** admin_role_assignments: 역할 부여 한 번이 한 행. 재부여는 새 행 */
+export interface MockRoleAssignment {
+  id: string;
+  adminId: string;
+  roleCode: RoleCode;
+  /** 초기 시스템 발급(또는 개발 패널)이면 null */
+  grantedBy: string | null;
+  grantedAt: string;
+  revokedBy: string | null;
+  revokedAt: string | null;
+}
+
 export interface MockSessionRecord {
   id: string;
   adminId: string;
@@ -172,6 +184,7 @@ export interface MockModerationAction {
 
 export interface MockState {
   admins: MockAdminRecord[];
+  roleAssignments: MockRoleAssignment[];
   sessions: MockSessionRecord[];
   /** 브라우저의 관리자 세션 쿠키 역할 */
   currentSessionId: string | null;

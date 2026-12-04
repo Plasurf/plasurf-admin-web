@@ -17,6 +17,7 @@ export function createMockClients(backend: MockBackend): AdminClients {
     adminAccounts: {
       list: (params) => adminAccounts.list(params),
       get: (adminId) => adminAccounts.get(adminId),
+      listRoleAssignments: (adminId, params) => adminAccounts.listRoleAssignments(adminId, params),
       invite: (input) => adminAccounts.invite(input),
       reissueInvitation: (adminId) => adminAccounts.reissueInvitation(adminId),
       grantRole: (adminId, roleCode) => adminAccounts.grantRole(adminId, roleCode),
