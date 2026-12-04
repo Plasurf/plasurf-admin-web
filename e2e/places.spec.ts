@@ -30,3 +30,9 @@ test('대표 카테고리 필터로 장소를 거른다', async ({ page }) => {
   await expect(page.getByRole('row').filter({ hasText: '서울숲' }).first()).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: '오후의 여백' })).toHaveCount(0);
 });
+
+test('목록 주소는 도로명 → 지번 → 지역명 순으로 표시한다', async ({ page }) => {
+  await login(page, '/places');
+  await expect(page.getByRole('row').filter({ hasText: '북촌 한옥 찻집' })).toContainText('서울 종로구 삼청동 35-1');
+  await expect(page.getByRole('row').filter({ hasText: '망원 한강 쉼터' })).toContainText('서울특별시 마포구');
+});

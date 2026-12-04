@@ -43,6 +43,7 @@ function toSummary(record: MockPlaceRecord, state: MockState): AdminPlaceSummary
     id: record.id,
     name: record.name,
     roadAddress: record.roadAddress,
+    lotAddress: record.lotAddress,
     region: record.region,
     position: { latitude: record.latitude, longitude: record.longitude },
     primaryCategory: categoryRef(state, record.primaryCategoryCode),

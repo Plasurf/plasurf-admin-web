@@ -164,7 +164,7 @@ export function PlaceListPage() {
                         </Group>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm" c={address.kind === 'road' ? undefined : 'dimmed'}>
+                        <Text size="sm" c={address.kind === 'road' || address.kind === 'lot' ? undefined : 'dimmed'}>
                           {address.text}
                         </Text>
                       </Table.Td>

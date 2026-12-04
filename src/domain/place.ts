@@ -55,17 +55,21 @@ export interface PlaceRegion {
   eupmyeondong: string | null;
 }
 
+/**
+ * GET /places 항목 (design/api/admin.md). 목록 주소는 도로명주소 → 지번주소 → 확인된 지역명 순으로 표시한다.
+ */
 export interface AdminPlaceSummary {
   id: string;
   name: string;
   roadAddress: string | null;
-  /** 목록에서 도로명주소가 없을 때 대신 보여줄 값 (제안: 초안 요약에는 없음) */
+  lotAddress: string | null;
+  /** 확인된 행정구역. 확인된 이름이 하나도 없으면 null */
   region: PlaceRegion | null;
   position: GeoPosition;
   primaryCategory: CategoryRef;
   businessStatus: BusinessStatus;
   businessStatusVerifiedAt: string | null;
-  /** 대표 사진(첫 번째) 또는 null. 회원 PlaceSummary.photo와 같은 뜻 */
+  /** 첫 번째 공용 사진(대표) 또는 null */
   photo: PlacePhoto | null;
 }
 

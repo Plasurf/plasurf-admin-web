@@ -129,7 +129,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 | 분류 비활성화 | 대표로 쓰는 장소가 있으면 서버가 409로 거절하고, 화면은 개수와 해당 장소 목록 링크를 보여준다. 대표가 아닌 연결은 유지되고 새로 고를 때만 빠진다. 레이블은 비활성화해도 기존 연결이 남는다. |
 | 카테고리 아이콘 | 회원 웹 `TypeIcon`이 아는 6개 코드(coffee·utensils·wine·book·palette·trees) 중에서 고른다. |
 | 장소 검색 | 장소명·도로명주소 포함 검색 + 영업 상태 필터, 폐업 포함. 이름 → ID 순. 조건은 URL에 둔다. "더 보기"로 커서 페이지를 이어 받는다. |
-| 목록 주소 | 도로명주소, 없으면 행정구역을 흐리게. 상태 확인 기록이 없으면 "기본값 (미확인)". |
+| 목록 주소 | 도로명주소, 없으면 지번주소, 둘 다 없으면 확인된 지역명을 흐리게. 상태 확인 기록이 없으면 "기본값 (미확인)". |
 | 수정 요청 | 바뀐 필드만 보낸다. 좌표(위도+경도), 카테고리+대표, 영업 상태+확인 정보, 개업일+출처는 묶어서 보낸다. 주소를 비우면 `null`로 지운다. |
 | 영업 상태 변경 | 상태를 바꾸면(재영업 포함) 새 확인 출처·시각이 필요하다. 화면은 상태를 바꿀 때 출처를 비우고 확인 시각을 지금으로 채운다. 확인 시각은 미래 불가. 확인 정보 없이 영업 중으로 등록하면 상태를 보내지 않아 서버 기본값을 쓴다. |
 | 개업일 | 출처와 함께. 미래 날짜 불가. |
@@ -182,6 +182,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **초대 메일 발송 상태**: 초대는 `201 AdminAccountSummary`, 재발급은 `202 { invitationDelivery }`. `invitationDelivery.status`(`pending`·`accepted`·`failed`·`unknown`)와 갱신 시각을 보여주고, `pending` 동안 목록·상세를 1.5초마다 다시 읽는다. `accepted`는 발송 서비스가 접수했다는 뜻이다.
 - **공통 오류 `details`**: `ApiError.details`로 오류별 부가 값을 받는다.
 - **관리자 계정 상세**: `GET /admins/{adminId}` → `AdminAccountDetail`(`activatedAt`, `invitationIssuedBy { id, email }`).
+- **관리 장소 목록**: `AdminPlaceSummary`에 `lotAddress`·`region`·대표 `photo`. 목록 주소는 도로명주소 → 지번주소 → 확인된 지역명 순으로 표시한다.
 - **장소 편집 버전**: `AdminPlace.version`·`updatedAt`, `PATCH /places/{placeId}`의 필수 `expectedVersion`, 다르면 `409 PLACE_VERSION_CONFLICT`(아무것도 바꾸지 않음).
 - **링크 사전 확인**: `POST /auth/link-validations { purpose, token }` → `200 { expiresAt, email? }`, 쓸 수 없으면 `404 LINK_INVALID`. 링크를 소비하지 않고 발급자의 현재 초대 권한까지 확인한다.
 
@@ -201,7 +202,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **관리자 계정**: 목록의 초대 링크 발급·만료 시각(`invitation`).
 - **역할 이력** (제안 `GET /admins/{adminId}/role-assignments`): `admin_role_assignments`와 같은 구조(`roleCode`, `grantedAt`, `grantedBy`, `revokedAt`, `revokedBy`), 최근 부여 순, 계정의 전체 이력. decisions.md의 "역할 이력 표시"(제공 여부·조회 범위) 결정에 쓴다.
 - **분류 사용 수**: 저장 전 영향 범위를 보여주는 `placeCount`·`primaryPlaceCount`(mock만 제공. 없으면 서버 409로만 안내된다).
-- **장소 목록·수정**: 관리 목록의 `lotAddress`·`region`·대표 `photo`, 영업 상태가 실제로 바뀔 때 확인 출처·시각 검증 기준.
+- **장소 수정**: 영업 상태가 실제로 바뀔 때 확인 출처·시각 검증 기준.
 - **카테고리 목록 페이지**: 확정 계약대로 `nextCursor`를 따라 모든 페이지를 이어 받아 선택 목록을 만든다.
 
 임시 오류 코드는 [errors.ts](src/clients/errors.ts)에 확정/임시를 함께 정리했다.
