@@ -1,10 +1,14 @@
 import { Alert, Button, Center, Loader, Stack } from '@mantine/core';
 import { IconAlertCircle, IconRefresh } from '@tabler/icons-react';
+import { BrandSymbol } from './BrandLogo';
 
 export function FullPageLoader() {
   return (
     <Center mih="100dvh">
-      <Loader />
+      <Stack align="center" gap="md">
+        <BrandSymbol size={48} decorative />
+        <Loader size="sm" />
+      </Stack>
     </Center>
   );
 }

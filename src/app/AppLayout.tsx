@@ -1,7 +1,8 @@
 import { Link, Outlet, useLocation } from 'react-router';
-import { AppShell, Badge, Burger, Button, Group, Menu, NavLink, Text } from '@mantine/core';
+import { AppShell, Badge, Box, Burger, Button, Group, Menu, NavLink, Text, UnstyledButton } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconChevronDown, IconLogout } from '@tabler/icons-react';
+import { IconChevronDown, IconLogout, IconUserCircle } from '@tabler/icons-react';
+import { BrandLogo } from '../components/BrandLogo';
 import { EnvBadges } from '../components/EnvBadges';
 import { hasPermission } from '../domain/permissions';
 import { useCurrentSession } from '../features/auth/session';
@@ -28,9 +29,14 @@ export function AppLayout() {
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="메뉴 열기" />
-            <Text component={Link} to="/" fw={700}>
-              Plasurf Admin
-            </Text>
+            <UnstyledButton component={Link} to="/" aria-label="Plasurf Admin 홈">
+              <Group gap={8} wrap="nowrap">
+                <BrandLogo height={22} />
+                <Text fw={600} size="sm" c="dimmed" visibleFrom="xs">
+                  Admin
+                </Text>
+              </Group>
+            </UnstyledButton>
             <EnvBadges />
           </Group>
           <UserMenu />
@@ -67,13 +73,25 @@ function UserMenu() {
   return (
     <Menu position="bottom-end" width={240}>
       <Menu.Target>
-        <Button variant="subtle" color="gray" rightSection={<IconChevronDown size={14} />} px="xs">
-          <Text size="sm" truncate maw={{ base: 120, sm: 240 }}>
+        <Button
+          variant="subtle"
+          color="gray"
+          rightSection={<IconChevronDown size={14} />}
+          px="xs"
+          aria-label={admin.email}
+          style={{ flexShrink: 0 }}
+        >
+          {/* 좁은 화면에서는 이메일 대신 아이콘만 보여주고, 이메일은 메뉴 안에 둔다. */}
+          <Text size="sm" truncate maw={240} visibleFrom="sm">
             {admin.email}
           </Text>
+          <Box hiddenFrom="sm" component="span" display="flex">
+            <IconUserCircle size={20} />
+          </Box>
         </Button>
       </Menu.Target>
       <Menu.Dropdown>
+        <Menu.Label>{admin.email}</Menu.Label>
         <Menu.Label>현재 역할</Menu.Label>
         <Group gap={4} px="sm" pb="xs">
           {admin.roleCodes.length > 0 ? (

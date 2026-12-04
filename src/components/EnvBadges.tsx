@@ -12,7 +12,7 @@ const ENV = {
 export function EnvBadges() {
   const env = ENV[import.meta.env.VITE_APP_ENV ?? 'local'] ?? ENV.local;
   return (
-    <Group gap={4} wrap="nowrap">
+    <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
       <Badge color={env.color} variant="filled" size="sm">
         {env.label}
       </Badge>
