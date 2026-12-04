@@ -62,8 +62,8 @@ export function InviteAdminModal({
           // 메일 접수 결과는 상세 화면에서 확인한다(pending → accepted·failed·unknown).
           notifications.show({
             color: 'green',
-            title: `${account.email}을(를) 초대했습니다`,
-            message: 'IAP 허용 목록에도 이 사람의 Google 계정을 추가해야 관리자 화면에 들어올 수 있습니다.',
+            title: '관리자 초대를 등록했습니다',
+            message: '관리자 상세에서 초대 메일 발송 상태를 확인할 수 있습니다.',
             autoClose: 8000,
           });
           onClose();
@@ -143,11 +143,6 @@ export function InviteAdminModal({
               />
             )}
           />
-          <Alert color="brand" icon={<IconInfoCircle />} p="xs">
-            <Text size="xs">
-              관리자 화면은 IAP 뒤에 있습니다. 초대한 사람의 Google 계정을 IAP 허용 목록에도 추가해야 합니다.
-            </Text>
-          </Alert>
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
               취소

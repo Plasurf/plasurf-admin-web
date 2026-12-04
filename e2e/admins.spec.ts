@@ -16,6 +16,7 @@ test('초대하면 상세로 이동하고, 메일 발송 접수가 확인되면 
   await page.getByRole('button', { name: '초대 메일 보내기' }).click();
 
   await expect(page).toHaveURL(/\/admins\/[\w-]+$/);
+  await expect(page.getByText('관리자 상세에서 초대 메일 발송 상태를 확인할 수 있습니다.')).toBeVisible();
   await expect(page.getByRole('heading', { name: /qa\.tester@plasurf\.test/ })).toBeVisible();
   // 링크는 발송 접수가 확인된 뒤에 활성화된다.
   await expect(page.getByText('메일 접수 대기')).toBeVisible();

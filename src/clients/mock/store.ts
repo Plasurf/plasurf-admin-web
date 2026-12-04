@@ -202,10 +202,10 @@ export interface MockState {
   /** 정규화한 이메일별 로그인 실패 집계 */
   throttles: Record<string, MockLoginThrottle>;
   /**
-   * 비밀번호 재설정 요청 집계(직전 60분). requester는 IAP 요청자(프로토타입에서는 이 브라우저 하나),
-   * byEmail은 정규화한 대상 이메일별. 각 범위의 한도를 통과한 요청만 기록한다.
+   * 직전 60분의 비밀번호 재설정 요청 집계. 브라우저 하나를 접속 출처 하나로 취급한다.
+   * 대상 이메일은 정규화하며 각 범위의 한도를 통과한 요청만 기록한다.
    */
-  resetRequestLog: { requester: number[]; byEmail: Record<string, number[]> };
+  resetRequestLog: { source: number[]; byEmail: Record<string, number[]> };
   tokens: MockTokenRecord[];
   outbox: MockEmail[];
   /** 이메일 발송 서비스의 결과를 흉내 낸다. failed면 메일이 나가지 않는다. */
@@ -252,7 +252,17 @@ export function createMockStore(
       const raw = storage?.getItem(STORAGE_KEY);
       if (!raw) return null;
       // 저장된 상태에 없는 항목(기능이 추가되기 전에 저장된 경우)은 seed 기본값으로 채운다.
-      return { ...seed({ now }), ...(JSON.parse(raw) as Partial<MockState>) };
+      const { resetRequestLog, ...saved } = JSON.parse(raw) as Partial<Omit<MockState, 'resetRequestLog'>> & {
+        resetRequestLog?: Partial<MockState['resetRequestLog']> & { requester?: number[] };
+      };
+      const loaded = { ...seed({ now }), ...saved };
+      if (resetRequestLog) {
+        loaded.resetRequestLog = {
+          source: resetRequestLog.source ?? resetRequestLog.requester ?? [],
+          byEmail: resetRequestLog.byEmail ?? {},
+        };
+      }
+      return loaded;
     } catch {
       return null;
     }

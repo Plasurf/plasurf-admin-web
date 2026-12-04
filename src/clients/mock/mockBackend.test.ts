@@ -257,17 +257,22 @@ describe('mock 관리자 세션 만료 (유휴 30분·절대 8시간)', () => {
 describe('mock 비밀번호 재설정 요청 한도 (직전 60분)', () => {
   const MIN = 60 * 1000;
 
-  it('같은 이메일은 3회까지 보내고, 넘으면 발송만 생략한 채 같은 응답', async () => {
+  it('정규화한 이메일당 3회까지 보내고, 그 뒤에는 접속 출처에만 집계한다', async () => {
     const backend = createMockBackend();
     const sent = () => backend.getState().outbox.length;
     const before = sent();
-    for (let i = 0; i < 4; i += 1) await backend.auth.requestPasswordReset({ email: 'super@plasurf.test' });
+    await backend.auth.requestPasswordReset({ email: ' Super@Plasurf.test ' });
+    for (let i = 0; i < 3; i += 1) await backend.auth.requestPasswordReset({ email: 'super@plasurf.test' });
     expect(sent()).toBe(before + 3);
+    expect(backend.getState().resetRequestLog.source).toHaveLength(4);
+    expect(backend.getState().resetRequestLog.byEmail['super@plasurf.test']).toHaveLength(3);
   });
 
-  it('요청자는 10회를 넘으면 429와 Retry-After, 60분이 지나면 다시 된다', async () => {
+  it('같은 접속 출처는 이메일을 바꿔도 10회 이후 429와 Retry-After를 받는다', async () => {
     let now = 1_000_000;
     const backend = createMockBackend({ now: () => now });
+    const invalid = await failure(backend.auth.requestPasswordReset({ email: 'invalid' }));
+    expect(invalid.status).toBe(400);
     for (let i = 0; i < 10; i += 1) {
       await backend.auth.requestPasswordReset({ email: `user${i}@plasurf.test` });
       now += MIN;

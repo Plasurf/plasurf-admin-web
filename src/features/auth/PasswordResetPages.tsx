@@ -6,6 +6,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Anchor, Button, Stack, Text, TextInput } from '@mantine/core';
 import { useClients } from '../../clients/ClientProvider';
 import { isApiError } from '../../clients/errors';
+import { RequestId } from '../../components/QueryStates';
 import { AuthLayout } from './AuthLayout';
 import { AuthNotice, genericErrorMessage } from './AuthNotice';
 import { TokenPasswordPage } from './TokenPasswordPage';
@@ -26,20 +27,24 @@ export function PasswordResetRequestPage() {
   const retry = useRetryCountdown();
   const mutation = useMutation({
     mutationFn: (values: RequestValues) => auth.requestPasswordReset(values),
-    // 요청자 한도(직전 60분 10회)를 넘으면 429와 Retry-After가 온다.
     onError: (error) => {
+      // 접속 출처 한도(직전 60분 10회)를 넘으면 429와 Retry-After가 온다.
       if (isApiError(error) && error.status === 429) retry.start(error.retryAfterSeconds ?? 60);
+      // 화면 검사를 통과했어도 서버가 이메일 형식을 거절하면(400 VALIDATION_FAILED) 입력란에 알린다.
+      if (isInvalidEmail(error))
+        form.setError('email', { message: '이메일 형식을 확인해 주세요.' }, { shouldFocus: true });
     },
   });
   const limited = isApiError(mutation.error) && mutation.error.status === 429;
+  const showGenericError = mutation.isError && !isInvalidEmail(mutation.error);
 
   if (mutation.isSuccess) {
     return (
       <AuthLayout title="메일을 확인해 주세요">
         <Stack gap="md">
           <Text size="sm">
-            <b>{mutation.variables.email}</b> 주소가 활성 관리자 계정으로 등록되어 있으면 비밀번호 재설정 링크를
-            보냈습니다.
+            비밀번호 재설정 요청을 접수했습니다. <b>{mutation.variables.email}</b> 주소가 활성 관리자 계정에 등록되어
+            있고 발송 한도 이내라면 재설정 링크를 보내드립니다.
           </Text>
           <Text size="sm" c="dimmed">
             링크는 한 번만 사용할 수 있고 30분 뒤 만료됩니다. 메일이 오지 않으면 주소를 확인한 뒤 다시 요청해 주세요.
@@ -68,9 +73,10 @@ export function PasswordResetRequestPage() {
                 : '다시 요청할 수 있습니다.'}
             </AuthNotice>
           ) : (
-            mutation.isError && (
+            showGenericError && (
               <AuthNotice tone="error">
                 {genericErrorMessage(isApiError(mutation.error) ? mutation.error.status : undefined)}
+                <RequestId error={mutation.error} />
               </AuthNotice>
             )
           )}
@@ -90,6 +96,10 @@ export function PasswordResetRequestPage() {
       </form>
     </AuthLayout>
   );
+}
+
+function isInvalidEmail(error: unknown): boolean {
+  return isApiError(error) && error.status === 400 && error.code === 'VALIDATION_FAILED';
 }
 
 export function PasswordResetConfirmPage() {

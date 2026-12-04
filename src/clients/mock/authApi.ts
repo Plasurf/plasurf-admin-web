@@ -1,4 +1,5 @@
 import type { AdminSession, RoleCode } from '../../domain/admin';
+import { EMAIL_PATTERN, normalizeEmail } from '../../domain/adminAccounts';
 import { checkPasswordLength } from '../../domain/password';
 import { hasPermission, type Permission } from '../../domain/permissions';
 import { ApiError } from '../errors';
@@ -21,7 +22,7 @@ export const MOCK_COMMON_PASSWORDS = ['123456789012345', 'password1234567', 'qwe
 const SESSION_IDLE_MS = 30 * 60 * 1000;
 /** 재설정 요청 한도. design/authentication.md#비밀번호-재설정-요청-한도 */
 const RESET_WINDOW_MS = 60 * 60 * 1000;
-const RESET_REQUESTER_LIMIT = 10;
+const RESET_SOURCE_LIMIT = 10;
 const RESET_EMAIL_LIMIT = 3;
 const SESSION_ABSOLUTE_MS = 8 * 60 * 60 * 1000;
 /** 링크 유효 시간: 초대는 활성화부터 24시간, 재설정은 발급부터 30분. design/authentication.md */
@@ -247,7 +248,7 @@ export function seedAuthState(
     sessions: [],
     currentSessionId: null,
     throttles: {},
-    resetRequestLog: { requester: [], byEmail: {} },
+    resetRequestLog: { source: [], byEmail: {} },
     tokens: [],
     outbox: [],
     emailDeliveryOutcome: 'accepted' as const,
@@ -407,30 +408,34 @@ export function createAuthApi(store: MockStore) {
     },
 
     /**
-     * 재설정 요청 한도(직전 60분): 요청자당 10회를 넘으면 429 + Retry-After(먼저 검사),
-     * 대상 이메일당 3회를 넘으면 발송만 생략하고 같은 202. 계정 존재 여부와 관계없이 응답은 같다.
+     * 재설정 요청 한도(직전 60분). 접속 출처당 10회를 넘으면 429와 Retry-After를 반환한다.
+     * 대상 이메일당 3회를 넘으면 202로 접수하고 발송을 생략한다.
      */
     async requestPasswordReset(input: { email: string }): Promise<void> {
       await store.respond();
-      const email = input.email.trim().toLowerCase();
-      const windowStart = now() - RESET_WINDOW_MS;
+      const email = normalizeEmail(input.email);
+      if (!EMAIL_PATTERN.test(email)) throw new ApiError(400, 'VALIDATION_FAILED', '이메일 형식을 확인해 주세요.');
+      const requestedAt = now();
+      const windowStart = requestedAt - RESET_WINDOW_MS;
       const log = store.getState().resetRequestLog;
-      const recent = log.requester.filter((t) => t > windowStart);
-      if (recent.length >= RESET_REQUESTER_LIMIT) {
-        const retryAt = Math.min(...recent) + RESET_WINDOW_MS;
+      const sourceRecent = log.source.filter((t) => t > windowStart);
+      if (sourceRecent.length >= RESET_SOURCE_LIMIT) {
+        const retryAt = Math.min(...sourceRecent) + RESET_WINDOW_MS;
         throw new ApiError(429, 'TOO_MANY_ATTEMPTS', '잠시 후 다시 요청해 주세요.', {
-          retryAfterSeconds: Math.max(1, Math.ceil((retryAt - now()) / 1000)),
+          retryAfterSeconds: Math.ceil((retryAt - requestedAt) / 1000),
         });
       }
       const emailRecent = (log.byEmail[email] ?? []).filter((t) => t > windowStart);
       const withinEmailLimit = emailRecent.length < RESET_EMAIL_LIMIT;
       const admin = store.getState().admins.find((a) => a.email === email);
       store.update((draft) => {
-        // 요청자 범위를 통과한 요청은 대상 이메일 한도를 넘어도 요청자 집계에 포함한다.
-        draft.resetRequestLog.requester = [...recent, now()];
-        if (withinEmailLimit) draft.resetRequestLog.byEmail[email] = [...emailRecent, now()];
+        // 접속 출처 한도를 통과한 요청은 대상 이메일 한도를 넘어도 출처 집계에 포함한다.
+        draft.resetRequestLog.source = [...sourceRecent, requestedAt];
+        if (withinEmailLimit) draft.resetRequestLog.byEmail[email] = [...emailRecent, requestedAt];
         // 활성 계정에만 링크를 보낸다.
-        if (withinEmailLimit && admin?.status === 'ACTIVE') issueToken(draft, now(), admin.id, 'PASSWORD_RESET', null);
+        if (withinEmailLimit && admin?.status === 'ACTIVE') {
+          issueToken(draft, requestedAt, admin.id, 'PASSWORD_RESET', null);
+        }
       });
     },
 
@@ -526,7 +531,7 @@ export function createAuthApi(store: MockStore) {
     resetThrottles() {
       store.update((draft) => {
         draft.throttles = {};
-        draft.resetRequestLog = { requester: [], byEmail: {} };
+        draft.resetRequestLog = { source: [], byEmail: {} };
       });
     },
   };

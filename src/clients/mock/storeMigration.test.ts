@@ -17,3 +17,22 @@ it('저장된 상태에 빠진 항목은 seed 기본값으로 채운다', async 
   const { items } = await backend.moderation.listTargets();
   expect(items.length).toBeGreaterThan(0);
 });
+
+it('저장된 재설정 요청 기록을 접속 출처와 대상 이메일 집계에 이어서 사용한다', async () => {
+  const now = 1_000_000;
+  const email = 'super@plasurf.test';
+  const recent = now - 60_000;
+  const storage = {
+    getItem: (key: string) =>
+      key === 'plasurf-admin-mock-v8'
+        ? JSON.stringify({ resetRequestLog: { requester: Array(10).fill(recent), byEmail: { [email]: [recent] } } })
+        : null,
+  } as Storage;
+
+  const backend = createMockBackend({ storage, now: () => now });
+  expect(backend.getState().resetRequestLog.byEmail[email]).toEqual([recent]);
+  await expect(backend.auth.requestPasswordReset({ email })).rejects.toMatchObject({
+    status: 429,
+    retryAfterSeconds: 59 * 60,
+  });
+});
