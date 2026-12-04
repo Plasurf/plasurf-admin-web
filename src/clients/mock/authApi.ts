@@ -17,7 +17,9 @@ export const MOCK_PASSWORD = 'plasurf admin 2026';
 /** 서버의 흔한·유출 비밀번호 목록을 흉내 낸다. */
 export const MOCK_COMMON_PASSWORDS = ['123456789012345', 'password1234567', 'qwertyuiopasdfg', 'aaaaaaaaaaaaaaa'];
 
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+/** 관리자 세션: 마지막 유효한 요청부터 30분(유휴), 로그인부터 최대 8시간(절대). design/api/admin.md */
+const SESSION_IDLE_MS = 30 * 60 * 1000;
+const SESSION_ABSOLUTE_MS = 8 * 60 * 60 * 1000;
 /** 링크 만료 시간은 미정(design/api/decisions.md). 프로토타입 임시값 */
 const TOKEN_TTL_MS: Record<MockTokenPurpose, number> = {
   INVITATION: 72 * 60 * 60 * 1000,
@@ -205,18 +207,37 @@ export function seedAuthState(
 function currentSession(store: MockStore): { session: MockSessionRecord; admin: MockAdminRecord } | null {
   const state = store.getState();
   const session = state.sessions.find((s) => s.id === state.currentSessionId);
-  if (!session || session.revokedAt || Date.parse(session.expiresAt) <= store.now()) return null;
+  const now = store.now();
+  if (!session || session.revokedAt || Date.parse(session.expiresAt) <= now) return null;
+  if (session.idleExpiresAt && Date.parse(session.idleExpiresAt) <= now) return null;
   const admin = state.admins.find((a) => a.id === session.adminId);
   if (!admin || admin.status !== 'ACTIVE') return null;
   return { session, admin };
 }
 
-const sessionRequired = () => new ApiError(401, 'ADMIN_SESSION_REQUIRED', '로그인이 필요합니다.');
+const sessionRequired = () => new ApiError(401, 'SESSION_UNAVAILABLE', '로그인이 필요합니다.');
+
+/** 세션 확인을 통과한 요청마다 유휴 만료를 연장한다(절대 만료는 넘지 않음). */
+function touchSession(store: MockStore, sessionId: string) {
+  store.update((draft) => {
+    const session = draft.sessions.find((s) => s.id === sessionId);
+    if (!session) return;
+    const idle = Math.min(store.now() + SESSION_IDLE_MS, Date.parse(session.expiresAt));
+    session.idleExpiresAt = new Date(idle).toISOString();
+  });
+}
+
+/** 유효한 세션을 확인하고 유휴 만료를 연장한다. 없으면 401 SESSION_UNAVAILABLE */
+function requireSession(store: MockStore) {
+  const current = currentSession(store);
+  if (!current) throw sessionRequired();
+  touchSession(store, current.session.id);
+  return currentSession(store)!;
+}
 
 /** 관리자 세션과 요청 시점 역할을 확인한다. 다른 mock API가 사용한다. */
 export function requirePermission(store: MockStore, permission: Permission): MockAdminRecord {
-  const current = currentSession(store);
-  if (!current) throw sessionRequired();
+  const current = requireSession(store);
   if (!hasPermission(current.admin.roleCodes, permission)) {
     throw new ApiError(403, 'FORBIDDEN', '이 작업을 할 권한이 없습니다.');
   }
@@ -226,10 +247,12 @@ export function requirePermission(store: MockStore, permission: Permission): Moc
 export function createAuthApi(store: MockStore) {
   const { now, iso } = store;
 
+  /** expiresAt은 유휴 만료와 절대 만료 중 먼저 오는 시각 */
   function toView(session: MockSessionRecord, admin: MockAdminRecord): AdminSession {
+    const idle = session.idleExpiresAt ?? session.expiresAt;
     return {
       admin: { id: admin.id, email: admin.email, roleCodes: [...admin.roleCodes] },
-      expiresAt: session.expiresAt,
+      expiresAt: idle < session.expiresAt ? idle : session.expiresAt,
     };
   }
 
@@ -298,7 +321,8 @@ export function createAuthApi(store: MockStore) {
       const session: MockSessionRecord = {
         id: crypto.randomUUID(),
         adminId: admin.id,
-        expiresAt: iso(now() + SESSION_TTL_MS),
+        expiresAt: iso(now() + SESSION_ABSOLUTE_MS),
+        idleExpiresAt: iso(now() + SESSION_IDLE_MS),
         revokedAt: null,
       };
       store.update((draft) => {
@@ -322,8 +346,7 @@ export function createAuthApi(store: MockStore) {
 
     async getMe(): Promise<AdminSession> {
       await store.respond();
-      const current = currentSession(store);
-      if (!current) throw sessionRequired();
+      const current = requireSession(store);
       return toView(current.session, current.admin);
     },
 
@@ -412,7 +435,10 @@ export function createAuthApi(store: MockStore) {
     expireCurrentSession() {
       store.update((draft) => {
         const session = draft.sessions.find((s) => s.id === draft.currentSessionId);
-        if (session) session.expiresAt = iso(now() - 1000);
+        if (session) {
+          session.expiresAt = iso(now() - 1000);
+          session.idleExpiresAt = iso(now() - 1000);
+        }
       });
     },
     resetThrottles() {

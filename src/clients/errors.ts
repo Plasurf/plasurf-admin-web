@@ -7,7 +7,7 @@ export interface ApiFieldError {
 /**
  * 오류 코드는 API 확정 전 임시값이다.
  * - INVALID_CREDENTIALS (401): 로그인 실패. 계정 존재·상태를 구분하지 않는다.
- * - ADMIN_SESSION_REQUIRED (401): 관리자 세션 없음·만료·폐기
+ * - SESSION_UNAVAILABLE (401): 관리자 세션 없음·만료(유휴 30분·절대 8시간)·폐기 (확정)
  * - TOO_MANY_ATTEMPTS (429): 로그인 시도 제한
  * - SERVICE_UNAVAILABLE (503): 일시 장애
  * - LINK_INVALID (404): 초대·재설정 링크가 없거나 만료·사용·폐기됨, 또는 초대 발급자의 권한 상실
@@ -30,7 +30,7 @@ export interface ApiFieldError {
  */
 export type KnownErrorCode =
   | 'INVALID_CREDENTIALS'
-  | 'ADMIN_SESSION_REQUIRED'
+  | 'SESSION_UNAVAILABLE'
   | 'TOO_MANY_ATTEMPTS'
   | 'SERVICE_UNAVAILABLE'
   | 'LINK_INVALID'

@@ -61,7 +61,7 @@ describe('mock 관리자 인증', () => {
     const backend = createMockBackend();
     await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
     backend.dev.expireCurrentSession();
-    expect((await failure(backend.auth.getMe())).code).toBe('ADMIN_SESSION_REQUIRED');
+    expect((await failure(backend.auth.getMe())).code).toBe('SESSION_UNAVAILABLE');
 
     await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
     await backend.auth.logout();
@@ -214,5 +214,40 @@ describe('mock 링크 사전 확인 (POST /auth/link-validations)', () => {
     const reissued = latestToken(backend, 'INVITATION');
     now += 73 * 60 * 60 * 1000;
     expect(await code(reissued.token, 'invitation')).toBe('LINK_INVALID'); // 만료
+  });
+});
+
+describe('mock 관리자 세션 만료 (유휴 30분·절대 8시간)', () => {
+  const MIN = 60 * 1000;
+
+  it('요청 없이 30분이 지나면 401 SESSION_UNAVAILABLE', async () => {
+    let now = 1_000_000;
+    const backend = createMockBackend({ now: () => now });
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    now += 31 * MIN;
+    expect((await failure(backend.auth.getMe())).code).toBe('SESSION_UNAVAILABLE');
+  });
+
+  it('요청이 있으면 유휴 만료가 연장되고, expiresAt은 먼저 오는 만료 시각', async () => {
+    let now = 1_000_000;
+    const backend = createMockBackend({ now: () => now });
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    now += 20 * MIN;
+    const session = await backend.auth.getMe();
+    expect(Date.parse(session.expiresAt)).toBe(now + 30 * MIN);
+    now += 20 * MIN; // 로그인부터 40분, 마지막 요청부터 20분
+    await backend.auth.getMe();
+  });
+
+  it('계속 요청해도 로그인부터 8시간이 지나면 끝난다', async () => {
+    let now = 1_000_000;
+    const backend = createMockBackend({ now: () => now });
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    for (let i = 0; i < 16; i += 1) {
+      now += 29 * MIN;
+      await backend.auth.getMe();
+    }
+    now += 29 * MIN; // 로그인부터 8시간 13분
+    expect((await failure(backend.auth.getMe())).status).toBe(401);
   });
 });

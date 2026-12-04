@@ -103,7 +103,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 | 로그인 시도 제한 (mock) | 같은 이메일로 연속 5회 실패하면 30초 대기, 이후 실패마다 두 배(최대 15분). 실제 수치는 인증 구현에서 정한다. |
 | 첫 화면 | 역할별 운영 요약: 신고 열람 권한이면 제한 없는 신고 대상 수·적용 중인 제한 수·최근 신고 대상 5개, 장소 관리 권한이면 휴업 장소 수(재영업 확인), 관리자 관리 권한이면 확인할 초대(링크 만료·폐기, 메일 실패·확인 불가). 숫자를 누르면 해당 필터가 걸린 목록으로 간다. 아래에 바로가기. OWNER만 가졌거나 역할이 없으면 안내를 띄운다. |
 | 권한 없는 메뉴 | 숨긴다. URL로 직접 들어오면 403. 역할 변경은 다음 세션 확인(창 포커스 등) 때 반영된다. |
-| 세션 만료 | 어떤 요청이든 401이면 `/login?next=…&reason=expired`로 보내고 로그인 후 원래 경로로 돌아간다. 만료 직전 경고는 없다. |
+| 세션 만료 | 관리자 세션은 마지막 유효한 요청부터 30분, 로그인부터 최대 8시간(mock도 같음, `expiresAt`은 먼저 오는 시각). 어떤 요청이든 `401 SESSION_UNAVAILABLE`이면 `/login?next=…&reason=expired`로 보내고 로그인 후 원래 경로로 돌아간다. 만료 직전 경고는 없다. |
 | 로그아웃 | 세션 외 캐시를 지우고 안내 없이 `/login`으로 보낸다. |
 | 환경 표시 | 헤더와 로그인 화면에 환경 배지, mock 모드면 MOCK 배지. |
 
@@ -182,6 +182,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **초대 메일 발송 상태**: 초대는 `201 AdminAccountSummary`, 재발급은 `202 { invitationDelivery }`. `invitationDelivery.status`(`pending`·`accepted`·`failed`·`unknown`)와 갱신 시각을 보여주고, `pending` 동안 목록·상세를 1.5초마다 다시 읽는다. `accepted`는 발송 서비스가 접수했다는 뜻이다.
 - **공통 오류 `details`**: `ApiError.details`로 오류별 부가 값을 받는다.
 - **관리자 계정 상세**: `GET /admins/{adminId}` → `AdminAccountDetail`(`activatedAt`, `invitationIssuedBy { id, email }`).
+- **관리자 세션**: 마지막 유효한 요청부터 30분, 로그인부터 최대 8시간. 만료되면 `401 SESSION_UNAVAILABLE`.
 - **관리 장소 목록**: `AdminPlaceSummary`에 `lotAddress`·`region`·대표 `photo`. 목록 주소는 도로명주소 → 지번주소 → 확인된 지역명 순으로 표시한다.
 - **장소 편집 버전**: `AdminPlace.version`·`updatedAt`, `PATCH /places/{placeId}`의 필수 `expectedVersion`, 다르면 `409 PLACE_VERSION_CONFLICT`(아무것도 바꾸지 않음).
 - **링크 사전 확인**: `POST /auth/link-validations { purpose, token }` → `200 { expiresAt, email? }`, 쓸 수 없으면 `404 LINK_INVALID`. 링크를 소비하지 않고 발급자의 현재 초대 권한까지 확인한다.

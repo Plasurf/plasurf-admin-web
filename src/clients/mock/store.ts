@@ -34,7 +34,10 @@ export interface MockRoleAssignment {
 export interface MockSessionRecord {
   id: string;
   adminId: string;
+  /** 절대 만료: 로그인부터 8시간 */
   expiresAt: string;
+  /** 유휴 만료: 마지막으로 세션 확인을 통과한 요청부터 30분. 이전 mock 데이터에는 없을 수 있다. */
+  idleExpiresAt?: string;
   revokedAt: string | null;
 }
 
