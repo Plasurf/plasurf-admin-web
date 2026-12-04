@@ -27,7 +27,7 @@ export function createMockClients(backend: MockBackend): AdminClients {
       search: (params) => places.search(params),
       get: (placeId) => places.get(placeId),
       create: (input) => places.create(input),
-      update: (placeId, input) => places.update(placeId, input),
+      update: (placeId, input, expectedVersion) => places.update(placeId, { ...input, expectedVersion }),
       // 실제 HTTP 구현은 발급받은 upload.url로 파일을 PUT 한다. mock은 저장소 전송을 흉내 낸다.
       startPhotoUpload: async (file) => {
         const created = await places.createPhotoUpload({ contentType: imageContentType(file), sizeBytes: file.size });

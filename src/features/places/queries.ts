@@ -39,8 +39,12 @@ export function useCreatePlace() {
   return useMutation({ mutationFn: (input: PlaceWrite) => places.create(input), onSuccess: onSaved });
 }
 
-export function useUpdatePlace(placeId: string) {
+/** expectedVersion은 편집을 시작한 장소의 version. 다르면 409 PLACE_VERSION_CONFLICT */
+export function useUpdatePlace(placeId: string, expectedVersion: () => string) {
   const { places } = useClients();
   const onSaved = useOnPlaceSaved();
-  return useMutation({ mutationFn: (input: PlaceWrite) => places.update(placeId, input), onSuccess: onSaved });
+  return useMutation({
+    mutationFn: (input: PlaceWrite) => places.update(placeId, input, expectedVersion()),
+    onSuccess: onSaved,
+  });
 }

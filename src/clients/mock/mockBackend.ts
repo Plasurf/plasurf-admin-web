@@ -72,6 +72,18 @@ export function createMockBackend({
           draft.photoProcessingFailure = enabled;
         });
       },
+      /** 다른 관리자가 이 장소를 먼저 고친 상황을 만든다(이름·상세 위치·레이블을 바꾸고 버전을 올림). */
+      simulateConcurrentPlaceEdit(placeId: string) {
+        store.update((draft) => {
+          const place = draft.places.find((p) => p.id === placeId);
+          if (!place) return;
+          if (!place.name.endsWith(' (본점)')) place.name = `${place.name} (본점)`;
+          place.locationDetail = '다른 관리자가 고친 상세 위치';
+          if (!place.labelCodes.includes('parking')) place.labelCodes = [...place.labelCodes, 'parking'];
+          place.version = (place.version ?? 1) + 1;
+          place.updatedAt = new Date().toISOString();
+        });
+      },
       reset: store.reset,
     },
   };

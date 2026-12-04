@@ -19,6 +19,8 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconAlertCircle } from '@tabler/icons-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useClients } from '../../clients/ClientProvider';
 import { isApiError } from '../../clients/errors';
 import { CategoryIcon } from '../../components/CategoryIcon';
 import { PageHeader } from '../../components/PageHeader';
@@ -49,7 +51,9 @@ import {
   toPlaceWrite,
   type PlaceFormValues,
 } from './placeForm';
-import { useCreatePlace, usePlace, useUpdatePlace } from './queries';
+import { ConflictPanel } from './ConflictPanel';
+import { analyzeConflict, mergeValues } from './placeConflict';
+import { placeKeys, useCreatePlace, usePlace, useUpdatePlace } from './queries';
 
 export function PlaceNewPage() {
   return <PlaceEditor original={null} />;
@@ -78,13 +82,18 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
   const navigate = useNavigate();
   const categories = useCategories();
   const labels = useLabels();
-  const create = useCreatePlace();
-  const update = useUpdatePlace(original?.place.id ?? '');
-  const mutation = original ? update : create;
-
+  const { places } = useClients();
+  const queryClient = useQueryClient();
   // 저장 후 원래 값이 바뀌므로 검증할 때마다 최신 원래 값으로 스키마를 만든다.
   const originalRef = useRef(original);
   originalRef.current = original;
+
+  const create = useCreatePlace();
+  // 편집을 시작한(또는 충돌 후 다시 맞춘) 장소의 버전을 expectedVersion으로 보낸다.
+  const update = useUpdatePlace(original?.place.id ?? '', () => originalRef.current?.version ?? '');
+  const mutation = original ? update : create;
+  /** 409 이후 다시 읽은 최신 장소와, 편집을 시작했던 값 */
+  const [conflict, setConflict] = useState<{ latest: AdminPlace; base: PlaceFormValues } | null>(null);
   const resolver: Resolver<PlaceFormValues> = (values, context, options) =>
     zodResolver(makePlaceSchema(originalRef.current))(values, context, options);
 
@@ -130,6 +139,17 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
         }
       },
       onError: (error) => {
+        // 다른 관리자가 먼저 고쳤다: 입력은 그대로 두고 최신 장소를 읽어 비교 화면을 띄운다.
+        if (isApiError(error) && error.code === 'PLACE_VERSION_CONFLICT' && original) {
+          places
+            .get(original.place.id)
+            .then((latest) => {
+              setConflict({ latest, base: toFormValues(original) });
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            })
+            .catch(() => notifications.show({ color: 'red', message: '최신 장소 정보를 불러오지 못했습니다.' }));
+          return;
+        }
         // 준비되지 않았거나 만료된 업로드는 사진 목록 오류로 보여준다.
         if (isApiError(error) && error.code === 'PLACE_PHOTO_UPLOAD_UNAVAILABLE') {
           form.setError('photos', {
@@ -146,8 +166,33 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
     !!mutation.error &&
     !(
       isApiError(mutation.error) &&
-      (mutation.error.fieldErrors.length > 0 || mutation.error.code === 'PLACE_PHOTO_UPLOAD_UNAVAILABLE')
+      (mutation.error.fieldErrors.length > 0 ||
+        mutation.error.code === 'PLACE_PHOTO_UPLOAD_UNAVAILABLE' ||
+        mutation.error.code === 'PLACE_VERSION_CONFLICT')
     );
+
+  /** 최신 장소를 새 기준으로 삼고(이후 저장은 최신 버전으로), 편집 값을 정한다. */
+  const rebase = (latest: AdminPlace, next: PlaceFormValues | null) => {
+    queryClient.setQueryData(placeKeys.detail(latest.place.id), latest);
+    originalRef.current = latest;
+    const latestValues = toFormValues(latest);
+    form.reset(latestValues);
+    if (next) {
+      for (const key of Object.keys(next) as (keyof PlaceFormValues)[]) {
+        if (JSON.stringify(next[key]) !== JSON.stringify(latestValues[key])) {
+          setValue(key, next[key] as never, { shouldDirty: true });
+        }
+      }
+    }
+    mutation.reset();
+    setConflict(null);
+  };
+
+  const theirs = conflict ? toFormValues(conflict.latest) : null;
+  // 충돌 화면이 떠 있는 동안에도 입력을 고칠 수 있으므로 지금 값으로 비교한다.
+  const analysis = conflict && theirs ? analyzeConflict(conflict.base, values, theirs) : null;
+  const categoryName = (code: string) => categoryByCode.get(code)?.name ?? code;
+  const labelName = (code: string) => (labels.data ?? []).find((l) => l.code === code)?.name ?? code;
 
   // 사용 중지된 분류는 새로 고를 수 없지만, 이미 붙어 있으면 그대로 보여준다.
   const originalCategoryCodes = original?.place.categories.map((c) => c.code) ?? [];
@@ -213,6 +258,27 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
 
       <form onSubmit={onSubmit} noValidate>
         <Stack gap="lg">
+          {conflict && theirs && analysis && (
+            <ConflictPanel
+              latest={conflict.latest}
+              mine={values}
+              theirs={theirs}
+              analysis={analysis}
+              names={{ category: categoryName, label: labelName }}
+              onApply={(choices) => {
+                const merged = mergeValues(values, theirs, analysis, choices);
+                rebase(conflict.latest, merged);
+                notifications.show({
+                  color: 'brand',
+                  message: '최신 정보에 반영했습니다. 확인한 뒤 다시 저장하세요.',
+                });
+              }}
+              onDiscard={() => {
+                rebase(conflict.latest, null);
+                notifications.show({ message: '내 변경을 버리고 최신 정보로 맞췄습니다.' });
+              }}
+            />
+          )}
           {showGenericError && (
             <Alert color="red" icon={<IconAlertCircle />}>
               저장하지 못했습니다. 잠시 후 다시 시도해 주세요.
@@ -454,7 +520,7 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
                 <Button
                   type="submit"
                   loading={mutation.isPending}
-                  disabled={(!!original && !formState.isDirty) || uploadingPhotos > 0}
+                  disabled={(!!original && !formState.isDirty) || uploadingPhotos > 0 || !!conflict}
                 >
                   {uploadingPhotos > 0 ? '사진 올리는 중…' : original ? '저장' : '등록'}
                 </Button>

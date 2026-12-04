@@ -22,6 +22,8 @@ const original: AdminPlace = {
       { id: 'ph2', url: 'data:2', source: '운영사 제공' },
     ],
   },
+  version: '1',
+  updatedAt: '2026-11-20T05:00:00.000Z',
   businessStatusSource: '현장 확인',
   businessStatusVerifiedAt: '2026-11-20T05:00:00.000Z',
   openedOn: null,

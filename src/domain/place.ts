@@ -88,6 +88,9 @@ export interface PlaceInfo {
 
 export interface AdminPlace {
   place: PlaceInfo;
+  /** 편집 버전(문자열). 수정할 때 expectedVersion으로 그대로 보낸다. */
+  version: string;
+  updatedAt: string;
   businessStatusSource: string | null;
   businessStatusVerifiedAt: string | null;
   openedOn: string | null;

@@ -18,6 +18,7 @@ export interface ApiFieldError {
  * - PLACE_INVALID · TAXONOMY_INVALID (400): fieldErrors로 필드별 사유
  * - CODE_DUPLICATE (409): 카테고리·레이블 코드 중복
  * - CATEGORY_STILL_PRIMARY (409): 대표로 쓰는 장소가 있어 비활성화 불가. details.affectedPlaceCount (확정)
+ * - PLACE_VERSION_CONFLICT (409): 장소 편집 버전이 달라 수정하지 않음 (확정)
  * - PLACE_PHOTO_UPLOAD_UNAVAILABLE (409): 준비되지 않았거나 소비·만료된 사진 업로드 (확정)
  * - ADMIN_INVALID (400): 초대 입력 오류. fieldErrors로 사유
  * - EMAIL_DUPLICATE (409): 이미 등록된 관리자 이메일
@@ -46,6 +47,7 @@ export type KnownErrorCode =
   | 'ADMIN_ALREADY_ACTIVE'
   | 'CATEGORY_STILL_PRIMARY'
   | 'PLACE_PHOTO_UPLOAD_UNAVAILABLE'
+  | 'PLACE_VERSION_CONFLICT'
   | 'MODERATION_INVALID'
   | 'MODERATION_CONFLICT';
 

@@ -13,7 +13,8 @@ export interface PlacesAdminClient {
   search(params: PlaceSearchParams & PageParams): Promise<Page<AdminPlaceSummary>>;
   get(placeId: string): Promise<AdminPlace>;
   create(input: PlaceWrite): Promise<AdminPlace>;
-  update(placeId: string, input: PlaceWrite): Promise<AdminPlace>;
+  /** expectedVersion은 편집을 시작할 때 받은 version. 다르면 409 PLACE_VERSION_CONFLICT */
+  update(placeId: string, input: PlaceWrite, expectedVersion: string): Promise<AdminPlace>;
   /**
    * 공용 장소 사진 원본을 올린다. POST /place-photo-uploads로 업로드 주소를 받고 그 주소로 파일을 전송한다.
    * 변환은 비동기로 진행되므로 getPhotoUpload로 ready를 확인한 뒤 장소에 연결한다.

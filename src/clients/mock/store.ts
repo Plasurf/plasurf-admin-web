@@ -100,6 +100,8 @@ export interface MockPlaceRecord {
   openingSource: string | null;
   /** 표시 순서대로. 첫 번째가 대표 */
   photoIds: string[];
+  /** 편집 버전. 저장할 때마다 1씩 오른다. 이전 mock 데이터에는 없을 수 있어 없으면 1로 본다. */
+  version?: number;
   createdAt: string;
   updatedAt: string;
 }

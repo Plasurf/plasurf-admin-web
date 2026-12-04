@@ -16,7 +16,7 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconFlask } from '@tabler/icons-react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useClients } from '../clients/ClientProvider';
 import {
   MOCK_COMMON_PASSWORDS,
@@ -37,6 +37,9 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
   const [opened, setOpened] = useState(false);
   const state = useSyncExternalStore(backend.subscribe, backend.getState);
   const queryClient = useQueryClient();
+  // 장소 수정 화면(/places/:id)에 있을 때만 동시 수정 흉내를 보여준다.
+  const placeMatch = useLocation().pathname.match(/^\/places\/([^/]+)$/);
+  const editingPlaceId = placeMatch && placeMatch[1] !== 'new' ? placeMatch[1] : null;
   const { auth } = useClients();
   const session = useSession().data;
 
@@ -86,6 +89,25 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
               세션 강제 만료
             </Button>
           </Section>
+
+          {editingPlaceId && (
+            <Section title="지금 보는 장소">
+              <Text size="xs" c="dimmed">
+                다른 관리자가 먼저 고친 상황을 만듭니다(이름·상세 위치·레이블 변경, 버전 증가). 이 화면에서 저장하면
+                충돌 비교 화면이 뜹니다.
+              </Text>
+              <Button
+                size="xs"
+                variant="light"
+                onClick={() => {
+                  backend.dev.simulateConcurrentPlaceEdit(editingPlaceId);
+                  notifications.show({ message: '다른 관리자가 이 장소를 수정했습니다(mock).' });
+                }}
+              >
+                다른 관리자가 이 장소를 수정
+              </Button>
+            </Section>
+          )}
 
           <Section title="계정">
             <Text size="xs" c="dimmed">

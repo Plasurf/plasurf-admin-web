@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { PlaceWrite } from '../../domain/place';
 import { ApiError } from '../errors';
 import { MOCK_PASSWORD, createMockBackend } from './mockBackend';
 
@@ -15,6 +16,12 @@ async function signedIn(email = 'super@plasurf.test', now?: () => number) {
   const backend = createMockBackend({ now, processImage: async (file) => `data:${(file as File).name}` });
   await backend.auth.login({ email, password: MOCK_PASSWORD });
   return backend;
+}
+
+/** 수정은 expectedVersion이 필수라 현재 버전을 읽어 함께 보낸다. */
+async function patch(backend: Awaited<ReturnType<typeof signedIn>>, placeId: string, write: PlaceWrite) {
+  const { version } = await backend.places.get(placeId);
+  return backend.places.update(placeId, { ...write, expectedVersion: version });
 }
 
 const SEONGSU = { latitude: 37.5464, longitude: 127.0434 };
@@ -89,9 +96,9 @@ describe('mock 장소 등록·수정', () => {
   it('상태를 바꿀 때 새 확인 정보 없이 기존 출처만으로는 바꿀 수 없다', async () => {
     const backend = await signedIn();
     const closed = (await backend.places.search({ businessStatus: 'closed' })).items[0]!;
-    const error = await failure(backend.places.update(closed.id, { businessStatus: 'operating' }));
+    const error = await failure(patch(backend, closed.id, { businessStatus: 'operating' }));
     expect(error.code).toBe('PLACE_INVALID');
-    const reopened = await backend.places.update(closed.id, {
+    const reopened = await patch(backend, closed.id, {
       businessStatus: 'operating',
       businessStatusSource: '재영업 현장 확인',
       businessStatusVerifiedAt: new Date(Date.now() - 60_000).toISOString(),
@@ -106,7 +113,7 @@ describe('mock 장소 등록·수정', () => {
       roadAddress: '서울 성동구 서울숲2길 1',
       lotAddress: '성수동 1',
     });
-    const updated = await backend.places.update(created.place.id, {
+    const updated = await patch(backend, created.place.id, {
       lotAddress: null,
       position: { latitude: 37.585, longitude: 126.982 },
     });
@@ -163,14 +170,14 @@ describe('mock 분류', () => {
     const backend = await signedIn();
     await backend.taxonomy.createCategory({ code: 'dessert', name: '디저트', iconCode: 'coffee' });
     const target = (await backend.places.search({ q: '오후의 여백' })).items[0]!;
-    await backend.places.update(target.id, { categoryCodes: ['cafe', 'dessert'], primaryCategoryCode: 'cafe' });
+    await patch(backend, target.id, { categoryCodes: ['cafe', 'dessert'], primaryCategoryCode: 'cafe' });
     await backend.taxonomy.updateCategory('dessert', { active: false });
 
     const error = await failure(
       backend.places.create({ ...NEW_PLACE, categoryCodes: ['dessert'], primaryCategoryCode: 'dessert' }),
     );
     expect(error.fieldErrors).toContainEqual({ field: 'categoryCodes', code: 'INACTIVE' });
-    const kept = await backend.places.update(target.id, { name: '오후의 여백 2' });
+    const kept = await patch(backend, target.id, { name: '오후의 여백 2' });
     expect(kept.place.categories.map((c) => c.code)).toContain('dessert');
   });
 
@@ -268,7 +275,7 @@ describe('mock 장소 사진 연결', () => {
 
     // 기존 사진은 photoId로 순서만 바꾼다.
     const [first, second] = created.place.photos;
-    const reordered = await backend.places.update(created.place.id, {
+    const reordered = await patch(backend, created.place.id, {
       photos: [{ photoId: second!.id }, { photoId: first!.id }],
     });
     expect(reordered.place.photos[0]!.id).toBe(second!.id);
@@ -278,8 +285,8 @@ describe('mock 장소 사진 연결', () => {
     const backend = await signedIn();
     const a = await uploadReady(backend, 'a.jpg');
     const created = await backend.places.create({ ...NEW_PLACE, photos: [{ uploadId: a }] });
-    expect((await backend.places.update(created.place.id, { name: '이름만' })).place.photos).toHaveLength(1);
-    expect((await backend.places.update(created.place.id, { photos: [] })).place.photos).toHaveLength(0);
+    expect((await patch(backend, created.place.id, { name: '이름만' })).place.photos).toHaveLength(1);
+    expect((await patch(backend, created.place.id, { photos: [] })).place.photos).toHaveLength(0);
     expect(backend.getState().photos).toHaveLength(0);
   });
 
@@ -310,8 +317,39 @@ describe('mock 장소 사진 연결', () => {
     const first = await backend.places.create({ ...NEW_PLACE, photos: [{ uploadId: ids[1]! }] });
     const second = await backend.places.create(NEW_PLACE);
     const foreign = await failure(
-      backend.places.update(second.place.id, { photos: [{ photoId: first.place.photos[0]!.id }] }),
+      patch(backend, second.place.id, { photos: [{ photoId: first.place.photos[0]!.id }] }),
     );
     expect(foreign.fieldErrors).toContainEqual({ field: 'photos', code: 'UNKNOWN_PHOTO' });
+  });
+});
+
+describe('mock 장소 편집 버전 (PATCH expectedVersion)', () => {
+  it('저장할 때마다 버전이 오르고, 이전 버전으로 수정하면 409 PLACE_VERSION_CONFLICT이며 아무것도 바뀌지 않는다', async () => {
+    const backend = await signedIn();
+    const created = await backend.places.create(NEW_PLACE);
+    expect(created.version).toBe('1');
+
+    const saved = await backend.places.update(created.place.id, { name: 'A', expectedVersion: '1' });
+    expect(saved.version).toBe('2');
+
+    const stale = await failure(backend.places.update(created.place.id, { name: 'B', expectedVersion: '1' }));
+    expect([stale.status, stale.code]).toEqual([409, 'PLACE_VERSION_CONFLICT']);
+    expect((await backend.places.get(created.place.id)).place.name).toBe('A');
+  });
+
+  it('expectedVersion이 없으면 400', async () => {
+    const backend = await signedIn();
+    const created = await backend.places.create(NEW_PLACE);
+    const error = await failure(backend.places.update(created.place.id, { name: 'A' }));
+    expect(error.fieldErrors).toContainEqual({ field: 'expectedVersion', code: 'REQUIRED' });
+  });
+
+  it('다른 관리자 수정 흉내는 버전을 올린다', async () => {
+    const backend = await signedIn();
+    const created = await backend.places.create(NEW_PLACE);
+    backend.dev.simulateConcurrentPlaceEdit(created.place.id);
+    const latest = await backend.places.get(created.place.id);
+    expect(latest.version).toBe('2');
+    expect(latest.place.name).toBe('새 카페 (본점)');
   });
 });

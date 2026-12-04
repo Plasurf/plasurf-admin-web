@@ -85,10 +85,15 @@ function toAdminPlace(record: MockPlaceRecord, state: MockState): AdminPlace {
     businessStatusVerifiedAt: record.businessStatusVerifiedAt,
     openedOn: record.openedOn,
     openingSource: record.openingSource,
+    version: String(record.version ?? 1),
+    updatedAt: record.updatedAt,
   };
 }
 
-type Draft = Omit<MockPlaceRecord, 'id' | 'region' | 'createdAt' | 'updatedAt' | 'latitude' | 'longitude'> & {
+type Draft = Omit<
+  MockPlaceRecord,
+  'id' | 'region' | 'createdAt' | 'updatedAt' | 'latitude' | 'longitude' | 'version'
+> & {
   latitude: number | null;
   longitude: number | null;
 };
@@ -232,6 +237,7 @@ export function createPlacesApi(store: MockStore, processImage: ImageProcessor, 
       // 좌표가 바뀌면 이전 좌표의 행정구역을 새 조회 결과로 교체한다.
       region: moved ? geocode(latitude, longitude) : previous.region,
       photoIds,
+      version: previous ? (previous.version ?? 1) + 1 : 1,
       createdAt: previous?.createdAt ?? iso(),
       updatedAt: iso(),
     };
@@ -306,11 +312,20 @@ export function createPlacesApi(store: MockStore, processImage: ImageProcessor, 
       return toAdminPlace(record, store.getState());
     },
 
-    async update(placeId: string, write: PlaceWrite): Promise<AdminPlace> {
+    /** PATCH /places/{placeId}: expectedVersion 필수. 다르면 409 PLACE_VERSION_CONFLICT, 아무것도 바꾸지 않는다. */
+    async update(placeId: string, write: PlaceWrite & { expectedVersion?: string }): Promise<AdminPlace> {
       await store.respond();
       requirePermission(store, 'places:manage');
       const previous = store.getState().places.find((p) => p.id === placeId);
       if (!previous) throw notFound();
+      if (!write.expectedVersion) {
+        throw new ApiError(400, 'PLACE_INVALID', '입력값을 확인해 주세요.', {
+          fieldErrors: [{ field: 'expectedVersion', code: 'REQUIRED' }],
+        });
+      }
+      if (write.expectedVersion !== String(previous.version ?? 1)) {
+        throw new ApiError(409, 'PLACE_VERSION_CONFLICT', '다른 관리자가 먼저 이 장소를 수정했습니다.');
+      }
       const record = save(applyWrite(previous, write), write, previous);
       return toAdminPlace(record, store.getState());
     },
