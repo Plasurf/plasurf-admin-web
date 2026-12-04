@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,6 +9,7 @@ import { isApiError } from '../../clients/errors';
 import type { LoginInput } from '../../clients/ports';
 import { FullPageLoader } from '../../components/FullPageStates';
 import { AuthLayout } from './AuthLayout';
+import { formatSeconds, useRetryCountdown } from './useRetryCountdown';
 import { AuthNotice, genericErrorMessage, type AuthNoticeTone } from './AuthNotice';
 import { safeNextPath } from './safeNextPath';
 import { sessionQueryKey, useSession } from './session';
@@ -136,35 +136,4 @@ function getNotice(args: {
   if (sessionCheckFailed)
     return { tone: 'warning', message: '로그인 상태를 확인하지 못했습니다. 다시 로그인해 주세요.' };
   return null;
-}
-
-function useRetryCountdown() {
-  const [until, setUntil] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (until === null) return;
-    const id = window.setInterval(() => {
-      const current = Date.now();
-      setNow(current);
-      if (current >= until) setUntil(null);
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [until]);
-
-  return {
-    remaining: until === null ? 0 : Math.max(0, Math.ceil((until - now) / 1000)),
-    start(seconds: number) {
-      const current = Date.now();
-      setNow(current);
-      setUntil(current + seconds * 1000);
-    },
-  };
-}
-
-function formatSeconds(total: number): string {
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  if (minutes === 0) return `${seconds}초`;
-  return seconds === 0 ? `${minutes}분` : `${minutes}분 ${seconds}초`;
 }

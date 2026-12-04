@@ -9,6 +9,7 @@ import { isApiError } from '../../clients/errors';
 import { AuthLayout } from './AuthLayout';
 import { AuthNotice, genericErrorMessage } from './AuthNotice';
 import { TokenPasswordPage } from './TokenPasswordPage';
+import { formatSeconds, useRetryCountdown } from './useRetryCountdown';
 
 const requestSchema = z.object({
   email: z.string().trim().min(1, '이메일을 입력해 주세요.').pipe(z.email('이메일 형식을 확인해 주세요.')),
@@ -22,7 +23,15 @@ export function PasswordResetRequestPage() {
     resolver: zodResolver(requestSchema),
     defaultValues: { email: '' },
   });
-  const mutation = useMutation({ mutationFn: (values: RequestValues) => auth.requestPasswordReset(values) });
+  const retry = useRetryCountdown();
+  const mutation = useMutation({
+    mutationFn: (values: RequestValues) => auth.requestPasswordReset(values),
+    // 요청자 한도(직전 60분 10회)를 넘으면 429와 Retry-After가 온다.
+    onError: (error) => {
+      if (isApiError(error) && error.status === 429) retry.start(error.retryAfterSeconds ?? 60);
+    },
+  });
+  const limited = isApiError(mutation.error) && mutation.error.status === 429;
 
   if (mutation.isSuccess) {
     return (
@@ -33,8 +42,8 @@ export function PasswordResetRequestPage() {
             보냈습니다.
           </Text>
           <Text size="sm" c="dimmed">
-            링크는 한 번만 사용할 수 있고 일정 시간이 지나면 만료됩니다. 메일이 오지 않으면 주소를 확인한 뒤 다시 요청해
-            주세요.
+            링크는 한 번만 사용할 수 있고 30분 뒤 만료됩니다. 메일이 오지 않으면 주소를 확인한 뒤 다시 요청해 주세요.
+            같은 주소로는 1시간에 3번까지 보냅니다.
           </Text>
           <Button variant="light" onClick={() => mutation.reset()}>
             다시 요청
@@ -52,10 +61,18 @@ export function PasswordResetRequestPage() {
           <Text size="sm" c="dimmed">
             관리자 계정의 등록 이메일을 입력하면 비밀번호를 다시 설정할 수 있는 링크를 보내드립니다.
           </Text>
-          {mutation.isError && (
-            <AuthNotice tone="error">
-              {genericErrorMessage(isApiError(mutation.error) ? mutation.error.status : undefined)}
+          {limited ? (
+            <AuthNotice tone="warning">
+              {retry.remaining > 0
+                ? `요청이 많아 잠시 제한되었습니다. ${formatSeconds(retry.remaining)} 후 다시 요청할 수 있습니다.`
+                : '다시 요청할 수 있습니다.'}
             </AuthNotice>
+          ) : (
+            mutation.isError && (
+              <AuthNotice tone="error">
+                {genericErrorMessage(isApiError(mutation.error) ? mutation.error.status : undefined)}
+              </AuthNotice>
+            )
           )}
           <TextInput
             label="이메일"
@@ -65,8 +82,8 @@ export function PasswordResetRequestPage() {
             {...form.register('email')}
             error={form.formState.errors.email?.message}
           />
-          <Button type="submit" loading={mutation.isPending} fullWidth>
-            재설정 링크 받기
+          <Button type="submit" loading={mutation.isPending} disabled={retry.remaining > 0} fullWidth>
+            {retry.remaining > 0 ? `${formatSeconds(retry.remaining)} 후 다시 요청` : '재설정 링크 받기'}
           </Button>
           <BackToLogin />
         </Stack>

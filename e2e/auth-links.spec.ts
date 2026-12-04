@@ -20,3 +20,17 @@ test('만료된 초대 링크는 입력 폼 없이 바로 안내한다', async (
   await expect(page.getByText('사용할 수 없는 초대 링크입니다')).toBeVisible();
   await expect(page.getByLabel('새 비밀번호', { exact: true })).toHaveCount(0);
 });
+
+test('재설정 요청이 한도(1시간 10회)를 넘으면 대기 시간을 보여주고 요청을 막는다', async ({ page }) => {
+  await page.goto('/password-reset');
+  for (let i = 0; i < 10; i += 1) {
+    await page.getByLabel('이메일').fill(`user${i}@plasurf.test`);
+    await page.getByRole('button', { name: '재설정 링크 받기' }).click();
+    await page.getByRole('button', { name: '다시 요청' }).click();
+  }
+  await page.getByLabel('이메일').fill('super@plasurf.test');
+  await page.getByRole('button', { name: '재설정 링크 받기' }).click();
+
+  await expect(page.getByText(/요청이 많아 잠시 제한되었습니다/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /후 다시 요청/ })).toBeDisabled();
+});

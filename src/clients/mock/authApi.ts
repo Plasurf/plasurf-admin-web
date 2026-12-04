@@ -19,6 +19,10 @@ export const MOCK_COMMON_PASSWORDS = ['123456789012345', 'password1234567', 'qwe
 
 /** 관리자 세션: 마지막 유효한 요청부터 30분(유휴), 로그인부터 최대 8시간(절대). design/api/admin.md */
 const SESSION_IDLE_MS = 30 * 60 * 1000;
+/** 재설정 요청 한도. design/authentication.md#비밀번호-재설정-요청-한도 */
+const RESET_WINDOW_MS = 60 * 60 * 1000;
+const RESET_REQUESTER_LIMIT = 10;
+const RESET_EMAIL_LIMIT = 3;
 const SESSION_ABSOLUTE_MS = 8 * 60 * 60 * 1000;
 /** 링크 만료 시간은 미정(design/api/decisions.md). 프로토타입 임시값 */
 const TOKEN_TTL_MS: Record<MockTokenPurpose, number> = {
@@ -148,6 +152,7 @@ export function seedAuthState(
   | 'sessions'
   | 'currentSessionId'
   | 'throttles'
+  | 'resetRequestLog'
   | 'tokens'
   | 'outbox'
   | 'emailDeliveryOutcome'
@@ -195,6 +200,7 @@ export function seedAuthState(
     sessions: [],
     currentSessionId: null,
     throttles: {},
+    resetRequestLog: { requester: [], byEmail: {} },
     tokens: [],
     outbox: [],
     emailDeliveryOutcome: 'accepted' as const,
@@ -350,12 +356,32 @@ export function createAuthApi(store: MockStore) {
       return toView(current.session, current.admin);
     },
 
+    /**
+     * 재설정 요청 한도(직전 60분): 요청자당 10회를 넘으면 429 + Retry-After(먼저 검사),
+     * 대상 이메일당 3회를 넘으면 발송만 생략하고 같은 202. 계정 존재 여부와 관계없이 응답은 같다.
+     */
     async requestPasswordReset(input: { email: string }): Promise<void> {
       await store.respond();
-      const admin = store.getState().admins.find((a) => a.email === input.email.trim().toLowerCase());
-      // 활성 계정에만 링크를 보내고, 응답은 항상 같다.
-      if (admin?.status === 'ACTIVE')
-        store.update((draft) => issueToken(draft, now(), admin.id, 'PASSWORD_RESET', null));
+      const email = input.email.trim().toLowerCase();
+      const windowStart = now() - RESET_WINDOW_MS;
+      const log = store.getState().resetRequestLog;
+      const recent = log.requester.filter((t) => t > windowStart);
+      if (recent.length >= RESET_REQUESTER_LIMIT) {
+        const retryAt = Math.min(...recent) + RESET_WINDOW_MS;
+        throw new ApiError(429, 'TOO_MANY_ATTEMPTS', '잠시 후 다시 요청해 주세요.', {
+          retryAfterSeconds: Math.max(1, Math.ceil((retryAt - now()) / 1000)),
+        });
+      }
+      const emailRecent = (log.byEmail[email] ?? []).filter((t) => t > windowStart);
+      const withinEmailLimit = emailRecent.length < RESET_EMAIL_LIMIT;
+      const admin = store.getState().admins.find((a) => a.email === email);
+      store.update((draft) => {
+        // 요청자 범위를 통과한 요청은 대상 이메일 한도를 넘어도 요청자 집계에 포함한다.
+        draft.resetRequestLog.requester = [...recent, now()];
+        if (withinEmailLimit) draft.resetRequestLog.byEmail[email] = [...emailRecent, now()];
+        // 활성 계정에만 링크를 보낸다.
+        if (withinEmailLimit && admin?.status === 'ACTIVE') issueToken(draft, now(), admin.id, 'PASSWORD_RESET', null);
+      });
     },
 
     /**
@@ -444,6 +470,7 @@ export function createAuthApi(store: MockStore) {
     resetThrottles() {
       store.update((draft) => {
         draft.throttles = {};
+        draft.resetRequestLog = { requester: [], byEmail: {} };
       });
     },
   };

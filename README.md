@@ -113,7 +113,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 |---|---|
 | 새 비밀번호 입력 | 새 비밀번호 + 확인 입력. 글자 수는 NFC 코드 포인트로 세어 표시하고 15~128자를 화면에서도 검사한다. 앞뒤 공백이 있으면 "공백도 포함된다"고 알린다. |
 | 흔한·유출 비밀번호 | 서버가 판정하고 화면은 필드 오류로 보여준다. |
-| 재설정 요청 결과 | 계정 존재 여부와 관계없이 같은 안내. mock은 ACTIVE 계정에만 메일을 보낸다. 재요청하면 이전 링크는 폐기된다. |
+| 재설정 요청 결과 | 계정 존재 여부와 관계없이 같은 안내. mock은 ACTIVE 계정에만 메일을 보낸다. 재요청하면 이전 링크는 폐기된다. 직전 60분 동안 요청자당 10회를 넘으면 `429`와 남은 대기 시간을 보여주고 요청을 막는다. 같은 이메일로 3회를 넘으면 같은 안내를 하고 발송만 생략한다(mock은 이 브라우저를 요청자 한 명으로 본다). |
 | 재설정 완료 | 자동 로그인하지 않고 `/login?reason=password-reset`으로 보낸다. 해당 관리자의 기존 세션은 모두 폐기된다. |
 | 초대 수락 완료 | 자동 로그인하지 않고 `/login?reason=activated`로 보낸다. |
 | 링크 사전 확인 | 화면을 열 때 `POST /auth/link-validations`로 링크를 먼저 확인한다. 쓸 수 없으면(`404 LINK_INVALID`) 입력 폼 없이 바로 안내하고, 유효하면 만료 시각과 (초대 링크만) 초대받은 이메일을 읽기 전용으로 보여준다. 확인이 일시적으로 실패하면 폼을 보여주고 제출할 때 다시 확인한다. |
@@ -182,6 +182,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **초대 메일 발송 상태**: 초대는 `201 AdminAccountSummary`, 재발급은 `202 { invitationDelivery }`. `invitationDelivery.status`(`pending`·`accepted`·`failed`·`unknown`)와 갱신 시각을 보여주고, `pending` 동안 목록·상세를 1.5초마다 다시 읽는다. `accepted`는 발송 서비스가 접수했다는 뜻이다.
 - **공통 오류 `details`**: `ApiError.details`로 오류별 부가 값을 받는다.
 - **관리자 계정 상세**: `GET /admins/{adminId}` → `AdminAccountDetail`(`activatedAt`, `invitationIssuedBy { id, email }`).
+- **재설정 요청 한도**: 직전 60분 동안 IAP 요청자당 10회(초과 `429` + `Retry-After`), 대상 이메일당 3회(초과 시 발송 생략, 같은 `202`). 링크는 발급부터 30분.
 - **관리자 세션**: 마지막 유효한 요청부터 30분, 로그인부터 최대 8시간. 만료되면 `401 SESSION_UNAVAILABLE`.
 - **관리 장소 목록**: `AdminPlaceSummary`에 `lotAddress`·`region`·대표 `photo`. 목록 주소는 도로명주소 → 지번주소 → 확인된 지역명 순으로 표시한다.
 - **장소 편집 버전**: `AdminPlace.version`·`updatedAt`, `PATCH /places/{placeId}`의 필수 `expectedVersion`, 다르면 `409 PLACE_VERSION_CONFLICT`(아무것도 바꾸지 않음).
@@ -199,7 +200,6 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **보관 기한** (제안 필드): 신고 `retainUntil`(실제 파기 예정 시각, 적용 중인 제한의 근거면 `null`), 조치 `retainUntil`, 대상별 목록의 `nextPurgeAt`. 데이터 모델의 `retain_until`은 기본 기한이라, 화면에는 연결된 조치까지 반영한 값이 필요하다.
 - **목록 전체 개수**: 홈 요약 숫자를 위해 지금은 페이지를 모두 받아 센다. 페이지 응답의 `totalCount`나 운영 요약 API가 있으면 좋다.
 
-- **인증 링크**: 비밀번호 재설정 요청 한도와 `429` 처리.
 - **관리자 계정**: 목록의 초대 링크 발급·만료 시각(`invitation`).
 - **역할 이력** (제안 `GET /admins/{adminId}/role-assignments`): `admin_role_assignments`와 같은 구조(`roleCode`, `grantedAt`, `grantedBy`, `revokedAt`, `revokedBy`), 최근 부여 순, 계정의 전체 이력. decisions.md의 "역할 이력 표시"(제공 여부·조회 범위) 결정에 쓴다.
 - **분류 사용 수**: 저장 전 영향 범위를 보여주는 `placeCount`·`primaryPlaceCount`(mock만 제공. 없으면 서버 409로만 안내된다).
