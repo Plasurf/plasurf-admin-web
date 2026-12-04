@@ -26,10 +26,11 @@ async function fetchAll(fetchPage: (params: PageParams) => Promise<Page<AdminAcc
   return items;
 }
 
-export function useAdminAccounts() {
+export function useAdminAccounts(enabled = true) {
   const { adminAccounts } = useClients();
   return useQuery({
     queryKey: adminKeys.list,
+    enabled,
     queryFn: () => fetchAll((p) => adminAccounts.list(p)),
     refetchInterval: (query) =>
       query.state.data?.some((a) => a.invitationDelivery?.status === 'pending') ? DELIVERY_POLL_MS : false,
