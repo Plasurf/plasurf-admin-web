@@ -21,7 +21,7 @@ export interface ApiFieldError {
  * - PLACE_VERSION_CONFLICT (409): 장소 편집 버전이 달라 수정하지 않음 (확정)
  * - PLACE_PHOTO_UPLOAD_UNAVAILABLE (409): 준비되지 않았거나 소비·만료된 사진 업로드 (확정)
  * - ADMIN_INVALID (400): 초대 입력 오류. fieldErrors로 사유
- * - EMAIL_DUPLICATE (409): 이미 등록된 관리자 이메일
+ * - ADMIN_EMAIL_IN_USE (409): 이미 등록된 관리자 이메일. 추가 발송·역할 변경 없이 기존 계정 유지 (확정)
  * - ADMIN_ALREADY_ACTIVE (409): 활성 계정에 초대 링크 재발급
  * - MODERATION_INVALID (400): 조치 입력 오류. fieldErrors(reason·reportIds·reversesActionId)
  * - MODERATION_CONFLICT (409): 이미 제한 중·이미 종료된 제한 등 현재 상태와 충돌 (초안은 409만 정함)
@@ -43,7 +43,7 @@ export type KnownErrorCode =
   | 'CODE_DUPLICATE'
   | 'IMAGE_INVALID'
   | 'ADMIN_INVALID'
-  | 'EMAIL_DUPLICATE'
+  | 'ADMIN_EMAIL_IN_USE'
   | 'ADMIN_ALREADY_ACTIVE'
   | 'CATEGORY_STILL_PRIMARY'
   | 'PLACE_PHOTO_UPLOAD_UNAVAILABLE'

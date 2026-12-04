@@ -10,7 +10,8 @@ import type { Page, PageParams } from './common';
 
 /** 관리자 초대와 역할. design/api/admin.md#관리자-초대와-역할 */
 export interface AdminAccountsClient {
-  list(params?: PageParams): Promise<Page<AdminAccountSummary>>;
+  /** email을 주면 정규화한 이메일과 정확히 일치하는 계정만. 초대 응답이 끊기거나 중복일 때 확인에 쓴다. */
+  list(params?: PageParams & { email?: string }): Promise<Page<AdminAccountSummary>>;
   /** 관리자 한 명의 상세 (API 초안에 없음, 제안) */
   get(adminId: string): Promise<AdminAccountDetail>;
   /** 201 AdminAccountSummary. 메일 발송이 실패하거나 확인되지 않아도 초대 계정은 남고 재발급할 수 있다. */

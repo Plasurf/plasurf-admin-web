@@ -56,13 +56,15 @@ export function createAdminsApi(store: MockStore) {
   }
 
   return {
-    async list(params?: PageParams) {
+    /** GET /admins: email을 주면 정규화한 이메일과 정확히 일치하는 계정만 */
+    async list(params: PageParams & { email?: string } = {}) {
       await store.respond();
       requirePermission(store, 'admins:manage');
       const state = store.getState();
-      const sorted = [...state.admins].sort(
-        (a, b) => a.createdAt.localeCompare(b.createdAt) || a.email.localeCompare(b.email),
-      );
+      const email = params.email ? normalizeEmail(params.email) : null;
+      const sorted = [...state.admins]
+        .filter((a) => !email || a.email === email)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.email.localeCompare(b.email));
       return paginate(
         sorted.map((a) => toSummary(a, state, now())),
         params,
@@ -124,9 +126,8 @@ export function createAdminsApi(store: MockStore) {
       if (fieldErrors.length) throw new ApiError(400, 'ADMIN_INVALID', '입력값을 확인해 주세요.', { fieldErrors });
       // 이메일은 대소문자를 구분하지 않고 고유하다.
       if (store.getState().admins.some((a) => a.email === email)) {
-        throw new ApiError(409, 'EMAIL_DUPLICATE', '이미 등록된 관리자 이메일입니다.', {
-          fieldErrors: [{ field: 'email', code: 'DUPLICATE' }],
-        });
+        // 추가 발송이나 역할 변경 없이 기존 계정을 유지한다.
+        throw new ApiError(409, 'ADMIN_EMAIL_IN_USE', '이미 등록된 관리자 이메일입니다.');
       }
       const admin: MockAdminRecord = {
         id: crypto.randomUUID(),

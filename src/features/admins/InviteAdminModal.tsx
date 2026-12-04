@@ -1,13 +1,22 @@
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Alert, Button, Group, Modal, MultiSelect, Stack, Text, TextInput } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconAlertCircle, IconInfoCircle } from '@tabler/icons-react';
+import { useClients } from '../../clients/ClientProvider';
 import { isApiError } from '../../clients/errors';
 import { applyServerFieldErrors } from '../../components/formErrors';
 import { ROLE_INFO } from '../../domain/admin';
-import { EMAIL_PATTERN, GRANTABLE_ROLES, normalizeEmail, type GrantableRole } from '../../domain/adminAccounts';
+import {
+  EMAIL_PATTERN,
+  GRANTABLE_ROLES,
+  normalizeEmail,
+  type AdminAccountSummary,
+  type GrantableRole,
+} from '../../domain/adminAccounts';
+import { AdminStatusBadge } from './AdminStatus';
 import { useInviteAdmin } from './queries';
 
 const schema = z.object({
@@ -26,12 +35,25 @@ export function InviteAdminModal({
   onInvited?: (adminId: string) => void;
 }) {
   const invite = useInviteAdmin();
+  const { adminAccounts } = useClients();
+  /** 중복(409)이거나 응답을 받지 못했을 때 이메일로 계정을 확인한 결과 */
+  const [lookup, setLookup] = useState<Lookup | null>(null);
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { email: '', roleCodes: ['SUPERADMIN'] },
   });
 
-  const submit = form.handleSubmit((values) =>
+  /** GET /admins?email=…로 같은 이메일의 계정을 찾는다. */
+  const findByEmail = async (email: string): Promise<AdminAccountSummary | null | 'failed'> => {
+    try {
+      return (await adminAccounts.list({ email })).items[0] ?? null;
+    } catch {
+      return 'failed';
+    }
+  };
+
+  const submit = form.handleSubmit((values) => {
+    setLookup(null);
     invite.mutate(
       { email: normalizeEmail(values.email), roleCodes: values.roleCodes },
       {
@@ -46,27 +68,42 @@ export function InviteAdminModal({
           onClose();
           onInvited?.(account.id);
         },
-        onError: (error) =>
-          applyServerFieldErrors(error, form.setError, {
+        onError: async (error, variables) => {
+          const handled = applyServerFieldErrors(error, form.setError, {
             messages: (field, code) =>
-              code === 'DUPLICATE'
-                ? '이미 등록된 관리자 이메일입니다.'
-                : field === 'roleCodes'
-                  ? code === 'REQUIRED'
-                    ? '역할을 하나 이상 골라 주세요.'
-                    : '부여할 수 없는 역할입니다.'
-                  : '이메일 형식을 확인해 주세요.',
-          }),
+              field === 'roleCodes'
+                ? code === 'REQUIRED'
+                  ? '역할을 하나 이상 골라 주세요.'
+                  : '부여할 수 없는 역할입니다.'
+                : '이메일 형식을 확인해 주세요.',
+          });
+          if (handled) return;
+          // 중복이거나 응답을 받지 못했으면(일시 장애 포함) 같은 이메일의 계정이 있는지 확인한다.
+          const inUse = isApiError(error) && error.code === 'ADMIN_EMAIL_IN_USE';
+          const noAnswer = !isApiError(error) || error.status >= 500;
+          if (!inUse && !noAnswer) return;
+          const found = await findByEmail(variables.email);
+          if (found === 'failed') setLookup({ kind: 'failed' });
+          else if (found) setLookup({ kind: inUse ? 'inUse' : 'recovered', account: found });
+          else setLookup({ kind: 'notFound' });
+        },
       },
-    ),
-  );
+    );
+  });
 
-  const showGenericError = !!invite.error && !(isApiError(invite.error) && invite.error.fieldErrors.length > 0);
+  const openAccount = (id: string) => {
+    onClose();
+    onInvited?.(id);
+  };
+
+  const showGenericError =
+    !!invite.error && !lookup && !(isApiError(invite.error) && invite.error.fieldErrors.length > 0);
 
   return (
     <Modal opened onClose={onClose} title="관리자 초대" centered>
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
+          {lookup && <LookupNotice lookup={lookup} onOpen={openAccount} />}
           {showGenericError && (
             <Alert color="red" icon={<IconAlertCircle />}>
               초대하지 못했습니다. 잠시 후 다시 시도해 주세요.
@@ -120,5 +157,48 @@ export function InviteAdminModal({
         </Stack>
       </form>
     </Modal>
+  );
+}
+
+type Lookup = { kind: 'inUse' | 'recovered'; account: AdminAccountSummary } | { kind: 'notFound' } | { kind: 'failed' };
+
+/** 중복·응답 없음 뒤 이메일로 확인한 결과 안내 */
+function LookupNotice({ lookup, onOpen }: { lookup: Lookup; onOpen: (adminId: string) => void }) {
+  if (lookup.kind === 'notFound') {
+    return (
+      <Alert color="gray" icon={<IconInfoCircle />}>
+        초대가 만들어지지 않았습니다. 다시 보낼 수 있습니다.
+      </Alert>
+    );
+  }
+  if (lookup.kind === 'failed') {
+    return (
+      <Alert color="red" icon={<IconAlertCircle />}>
+        초대 결과를 확인하지 못했습니다. 잠시 후 관리자 목록에서 이 이메일을 확인해 주세요.
+      </Alert>
+    );
+  }
+  const { account } = lookup;
+  return (
+    <Alert
+      color={lookup.kind === 'inUse' ? 'amber' : 'brand'}
+      icon={<IconInfoCircle />}
+      title={lookup.kind === 'inUse' ? '이미 등록된 관리자입니다' : '응답을 받지 못했지만 계정이 만들어져 있습니다'}
+    >
+      <Stack gap="xs">
+        <Group gap="xs">
+          <Text size="sm">{account.email}</Text>
+          <AdminStatusBadge account={account} />
+        </Group>
+        <Text size="xs" c="dimmed">
+          {lookup.kind === 'inUse'
+            ? '새로 초대하지 않았고 역할도 바꾸지 않았습니다. 초대 링크가 필요하면 계정에서 재발급하세요.'
+            : '메일 발송 상태와 초대 링크는 계정에서 확인할 수 있습니다.'}
+        </Text>
+        <Button size="xs" variant="light" w="fit-content" onClick={() => onOpen(account.id)}>
+          계정 보기
+        </Button>
+      </Stack>
+    </Alert>
   );
 }

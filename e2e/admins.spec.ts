@@ -54,3 +54,18 @@ test('역할 이력: 해제와 재부여가 누가 언제 했는지와 함께 �
   await expect(page.getByText('현재 보유')).toHaveCount(1);
   await expect(page.getByText(/owner@plasurf\.test$/).first()).toBeVisible();
 });
+
+test('이미 등록된 이메일로 초대하면 기존 계정을 안내하고 바로 열 수 있다', async ({ page }) => {
+  await login(page, '/admins');
+  await page.getByRole('button', { name: '관리자 초대' }).click();
+  await page.getByLabel('이메일').fill('Invited@Plasurf.test');
+  await page.getByRole('button', { name: '초대 메일 보내기' }).click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('이미 등록된 관리자입니다')).toBeVisible();
+  await expect(dialog.getByText('invited@plasurf.test')).toBeVisible();
+  await dialog.getByRole('button', { name: '계정 보기' }).click();
+
+  await expect(page).toHaveURL(/\/admins\/[\w-]+$/);
+  await expect(page.getByRole('heading', { name: /invited@plasurf\.test/ })).toBeVisible();
+});

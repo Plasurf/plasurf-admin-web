@@ -36,9 +36,10 @@ describe('mock 관리자 초대', () => {
       'ADMIN_INVALID',
       [{ field: 'roleCodes', code: 'REQUIRED' }],
     ]);
-    expect(
-      (await failure(backend.adminAccounts.invite({ email: 'SUPER@plasurf.test', roleCodes: ['SUPERADMIN'] }))).status,
-    ).toBe(409);
+    const before = backend.getState().outbox.length;
+    const dup = await failure(backend.adminAccounts.invite({ email: 'SUPER@plasurf.test', roleCodes: ['SUPERADMIN'] }));
+    expect([dup.status, dup.code]).toEqual([409, 'ADMIN_EMAIL_IN_USE']);
+    expect(backend.getState().outbox.length).toBe(before); // 추가 발송 없음
     const owner = await failure(backend.adminAccounts.invite({ email: 'x@plasurf.test', roleCodes: ['OWNER'] }));
     expect(owner.fieldErrors).toContainEqual({ field: 'roleCodes', code: 'NOT_GRANTABLE' });
   });
@@ -172,5 +173,15 @@ describe('mock 역할 이력 (제안 API)', () => {
       (a) => a.roleCode === 'OWNER',
     );
     expect(owner?.grantedBy).toBeNull();
+  });
+});
+
+describe('mock 이메일로 관리자 찾기 (GET /admins?email=)', () => {
+  it('정규화한 이메일과 정확히 일치하는 계정만 준다', async () => {
+    const { backend } = await as('owner@plasurf.test');
+    expect((await backend.adminAccounts.list({ email: ' Super@Plasurf.test ' })).items.map((a) => a.email)).toEqual([
+      'super@plasurf.test',
+    ]);
+    expect((await backend.adminAccounts.list({ email: 'super@plasurf' })).items).toEqual([]);
   });
 });
