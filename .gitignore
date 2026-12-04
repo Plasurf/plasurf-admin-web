@@ -29,3 +29,8 @@ Thumbs.db
 *.swp
 .vscode/*
 !.vscode/extensions.json
+
+# Playwright 결과
+test-results/
+playwright-report/
+.e2e-dist/

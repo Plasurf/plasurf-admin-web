@@ -1,0 +1,37 @@
+import { expect, test } from '@playwright/test';
+import { login } from './helpers';
+
+test('SUPERADMIN에게 OWNER 계정의 역할은 잠겨 있다', async ({ page }) => {
+  await login(page, '/admins');
+  await page.getByRole('row').filter({ hasText: 'owner@plasurf.test' }).click();
+  await expect(page).toHaveURL(/\/admins\/[\w-]+$/);
+  await expect(page.getByRole('button', { name: /역할 해제/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '역할' })).toHaveCount(0);
+});
+
+test('초대하면 상세로 이동하고, 메일 접수 대기가 발송 접수됨으로 바뀐다', async ({ page }) => {
+  await login(page, '/admins');
+  await page.getByRole('button', { name: '관리자 초대' }).click();
+  await page.getByLabel('이메일').fill('QA.Tester@Plasurf.test');
+  await page.getByRole('button', { name: '초대 메일 보내기' }).click();
+
+  await expect(page).toHaveURL(/\/admins\/[\w-]+$/);
+  await expect(page.getByRole('heading', { name: /qa\.tester@plasurf\.test/ })).toBeVisible();
+  await expect(page.getByText('메일 접수 대기')).toBeVisible();
+  await expect(page.getByText('메일 발송 접수됨')).toBeVisible({ timeout: 8_000 });
+});
+
+test('OWNER는 자신의 SUPERADMIN을 태그로 해제하고 다시 추가한다', async ({ page }) => {
+  await login(page, '/admins', 'owner@plasurf.test');
+  await page.getByRole('row').filter({ hasText: 'owner@plasurf.test' }).click();
+  const placesNav = page.getByRole('navigation').getByRole('link', { name: '장소', exact: true });
+  await expect(placesNav).toBeVisible();
+
+  await page.getByRole('button', { name: 'SUPERADMIN 역할 해제' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '해제' }).click();
+  await expect(placesNav).toHaveCount(0);
+
+  await page.getByRole('button', { name: '역할' }).click();
+  await page.getByRole('menuitem', { name: /SUPERADMIN/ }).click();
+  await expect(placesNav).toBeVisible();
+});
