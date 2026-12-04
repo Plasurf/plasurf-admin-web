@@ -200,7 +200,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 
 ### 아직 맞지 않는 것
 
-콘솔이 제안해 mock으로만 동작하는 API·필드, 코드 이름이 없는 오류, docs에서 정할 정책은 [docs/api-alignment.md](docs/api-alignment.md)에 정리했다. 오류 코드의 확정/임시 구분은 [errors.ts](src/clients/errors.ts)에 있다.
+위 화면 가정 표에서 "제안"으로 표시한 API·필드는 docs 계약에 없어 mock으로만 동작한다. 오류 코드의 확정/임시 구분은 [errors.ts](src/clients/errors.ts)에 있다.
 
 ## 아직 없는 것
 
