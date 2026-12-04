@@ -23,6 +23,8 @@ export interface AdminReportSummary {
   id: string;
   targetType: ReportTargetType;
   targetId: string;
+  /** 신고 당시의 소유 프로필. 프로필 신고는 대상 프로필, 게시글·리뷰 신고는 당시 작성 프로필 */
+  ownerProfileIdAtReport: string;
   reason: ReportReason;
   createdAt: string;
   snapshotId: string;
@@ -86,7 +88,7 @@ export interface CreateModerationActionInput {
   reversesActionId?: string;
 }
 
-/** 판단 근거 길이 (제안: 초안에 한도 없음) */
+/** 판단 근거 길이: 앞뒤 공백 제거·NFC 정규화 후 1~1,000 코드 포인트 (확정) */
 export const MODERATION_REASON_MAX_LENGTH = 1000;
 
 // ---- 제안 API: 대상 단위 신고 목록 (초안에 없음) ----
@@ -119,17 +121,18 @@ export interface ReportTargetDetail extends ReportTargetSummary {
   owner: { profileId: string; username: string | null; nickname: string | null; state: 'active' | 'deleted' };
 }
 
+/** GET /reports 조건. 결과는 접수 시각 → ID 내림차순 */
 export interface ReportListParams {
   targetType?: ReportTargetType;
   targetId?: string;
-  /** 제안: 이 프로필이 소유한 대상의 신고(프로필 조치 근거용) */
+  /** 신고 당시 소유 프로필로 거른다: 그 프로필 자체와 그 프로필이 작성한 게시글·대표 리뷰의 신고 (확정) */
   ownerProfileId?: string;
 }
 
 /** 근거로 연결할 수 있는 신고인지 (정책: 관리자 조치와 근거) */
 export function canLinkReport(
   target: { targetType: ReportTargetType; targetId: string },
-  report: { targetType: ReportTargetType; targetId: string; ownerProfileIdAtReport?: string },
+  report: Pick<AdminReportSummary, 'targetType' | 'targetId' | 'ownerProfileIdAtReport'>,
 ): boolean {
   if (report.targetType === target.targetType && report.targetId === target.targetId) return true;
   // 프로필 조치에는 그 프로필이 작성한 콘텐츠의 신고도 연결할 수 있다.

@@ -20,7 +20,7 @@ export interface ModerationClient {
   ): Promise<Page<ReportTargetSummary>>;
   /** 제안: 대상 하나의 요약과 현재 상태 */
   getTarget(targetType: ReportTargetType, targetId: string): Promise<ReportTargetDetail>;
-  /** GET /reports (ownerProfileId는 제안) */
+  /** GET /reports: 접수 시각 → ID 내림차순 */
   listReports(params?: ReportListParams & PageParams): Promise<Page<AdminReportSummary>>;
   getReport(reportId: string): Promise<AdminReportDetail>;
   getReportCounts(targetType: ReportTargetType, targetId: string): Promise<ReportSummaryCounts>;

@@ -37,7 +37,7 @@ export interface LabelCreate {
 }
 export type LabelUpdate = Partial<Pick<AdminLabel, 'name' | 'active'>>;
 
-/** 코드는 등록 후 바꾸지 않는다(수정 경로에 쓰인다). 프로토타입 제안 형식 */
+/** 코드는 등록 후 바꾸지 않는다(수정 경로에 쓰인다). 형식은 2~32자 (확정) */
 export const TAXONOMY_CODE_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
 
 /** 카테고리 아이콘 코드 초기 선택지. 회원 웹·관리자 웹이 같은 목록을 지원한다. */

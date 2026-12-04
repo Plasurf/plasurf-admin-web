@@ -45,6 +45,16 @@ describe('mock 관리자 초대', () => {
     expect(owner.fieldErrors).toContainEqual({ field: 'roleCodes', code: 'NOT_GRANTABLE' });
   });
 
+  it('이메일 형식 오류는 400 VALIDATION_FAILED, 역할 오류만 ADMIN_INVALID', async () => {
+    const { backend } = await as('super@plasurf.test');
+    const error = await failure(backend.adminAccounts.invite({ email: 'not-an-email', roleCodes: ['SUPERADMIN'] }));
+    expect([error.status, error.code, error.fieldErrors]).toEqual([
+      400,
+      'VALIDATION_FAILED',
+      [{ field: 'email', code: 'FORMAT' }],
+    ]);
+  });
+
   it('발송 상태는 pending에서 accepted·failed·unknown으로 확정된다', async () => {
     let now = Date.now();
     const { backend } = await as('super@plasurf.test', () => now);

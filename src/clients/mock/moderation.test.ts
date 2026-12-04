@@ -199,3 +199,29 @@ describe('mock 보관 기한 (제안 필드)', () => {
     expect(old.nextPurgeAt).toBe(reports.map((r) => r.retainUntil!).sort()[0]);
   });
 });
+
+describe('mock 신고 목록·조치 이력 (OpenAPI 계약)', () => {
+  it('신고 요약에 신고 당시 소유 프로필을 주고, ownerProfileId로 그 프로필과 작성 콘텐츠의 신고를 찾는다', async () => {
+    const backend = await signedIn();
+    const { items } = await backend.moderation.listReports();
+    expect(items.every((r) => typeof r.ownerProfileIdAtReport === 'string')).toBe(true);
+    const owner = items.find((r) => r.targetType !== 'profile')!.ownerProfileIdAtReport;
+    const owned = (await backend.moderation.listReports({ ownerProfileId: owner })).items;
+    expect(owned.length).toBeGreaterThan(0);
+    expect(owned.every((r) => r.ownerProfileIdAtReport === owner)).toBe(true);
+  });
+
+  it('신고 목록은 접수 시각 → ID 내림차순', async () => {
+    const backend = await signedIn();
+    const { items } = await backend.moderation.listReports();
+    const sorted = [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+    expect(items.map((r) => r.id)).toEqual(sorted.map((r) => r.id));
+  });
+
+  it('조치 이력의 조회 조건 오류는 400 VALIDATION_FAILED', async () => {
+    const backend = await signedIn();
+    const error = await failure(backend.moderation.listActions({ targetId: 'x' }));
+    expect([error.status, error.code]).toEqual([400, 'VALIDATION_FAILED']);
+    expect((await failure(backend.moderation.listActions({}))).code).toBe('VALIDATION_FAILED');
+  });
+});

@@ -23,6 +23,8 @@ import { paginate } from './paginate';
 import type { MockModerationAction, MockReport, MockReportSnapshot, MockState, MockStore } from './store';
 
 const notFound = (what: string) => new ApiError(404, 'NOT_FOUND', `${what}을(를) 찾을 수 없습니다.`);
+const validationFailed = (field: string) =>
+  new ApiError(400, 'VALIDATION_FAILED', '요청 값을 확인해 주세요.', { fieldErrors: [{ field, code: 'REQUIRED' }] });
 const conflict = (message: string) => new ApiError(409, 'MODERATION_CONFLICT', message);
 const invalid = (fieldErrors: ApiFieldError[]) =>
   new ApiError(400, 'MODERATION_INVALID', '입력값을 확인해 주세요.', { fieldErrors });
@@ -56,6 +58,7 @@ function toReportSummary(state: MockState, report: MockReport): AdminReportSumma
     id: report.id,
     targetType: snapshot.targetType,
     targetId: snapshot.targetId,
+    ownerProfileIdAtReport: report.ownerProfileIdAtReport,
     reason: report.reason,
     createdAt: report.createdAt,
     snapshotId: report.snapshotId,
@@ -245,10 +248,9 @@ export function createModerationApi(store: MockStore) {
     async listActions(params: PageParams & { targetType?: ReportTargetType; targetId?: string; activeOnly?: boolean }) {
       await store.respond();
       requirePermission(store, 'reports:read');
-      if (params.targetId && !params.targetType) throw invalid([{ field: 'targetType', code: 'REQUIRED' }]);
-      if (!params.activeOnly && !(params.targetType && params.targetId)) {
-        throw invalid([{ field: 'targetId', code: 'REQUIRED' }]);
-      }
+      // 조회 조건 오류는 공통 400 VALIDATION_FAILED다(MODERATION_INVALID는 조치 작성 입력 오류).
+      if (params.targetId && !params.targetType) throw validationFailed('targetType');
+      if (!params.activeOnly && !(params.targetType && params.targetId)) throw validationFailed('targetId');
       const state = store.getState();
       const items = state.moderationActions
         .filter((a) => !params.targetType || a.targetType === params.targetType)
@@ -284,10 +286,10 @@ export function createModerationApi(store: MockStore) {
           });
         if (!linkable) errors.push({ field: 'reportIds', code: 'NOT_LINKABLE' });
       }
-      if (input.actionType === 'releaseVisibility' && !input.reversesActionId) {
-        errors.push({ field: 'reversesActionId', code: 'REQUIRED' });
-      }
       if (errors.length) throw invalid(errors);
+      // 해제의 원래 제한 ID 누락은 요청 형식 오류다.
+      if (input.actionType === 'releaseVisibility' && !input.reversesActionId)
+        throw validationFailed('reversesActionId');
 
       const active = state.moderationActions.find(
         (a) =>

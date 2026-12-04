@@ -115,8 +115,13 @@ export function createAdminsApi(store: MockStore) {
       const actor = requirePermission(store, 'admins:manage');
       const email = normalizeEmail(input.email);
       const roles = [...new Set(input.roleCodes)];
+      // 이메일 형식 오류는 요청 형식 오류(400 VALIDATION_FAILED)다. ADMIN_INVALID는 roleCodes 오류만 쓴다.
+      if (!EMAIL_PATTERN.test(email)) {
+        throw new ApiError(400, 'VALIDATION_FAILED', '이메일 형식을 확인해 주세요.', {
+          fieldErrors: [{ field: 'email', code: 'FORMAT' }],
+        });
+      }
       const fieldErrors = [];
-      if (!EMAIL_PATTERN.test(email)) fieldErrors.push({ field: 'email', code: 'FORMAT' });
       // 역할 배열이 비었거나 부여할 수 없는 역할이 있으면 400 ADMIN_INVALID
       if (roles.length === 0) fieldErrors.push({ field: 'roleCodes', code: 'REQUIRED' });
       else if (roles.some((r) => !(GRANTABLE_ROLES as readonly string[]).includes(r))) {

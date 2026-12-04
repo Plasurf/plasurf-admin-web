@@ -162,7 +162,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 | 대상별 신고 `/reports` | 대상(프로필·게시글·대표 리뷰)별로 묶어 최근 신고 순으로 보여준다(제안 API). 대상 종류·제한 상태로 거른다. 행을 펼치면 그 대상의 신고가 나오고, 신고를 누르면 신고 내용으로 간다. 대상 이름을 누르면 대상 화면으로 간다. |
 | 신고 내용 `/reports/:reportId` | 사유·접수 시각·신고 당시 버전·신고 프로필·설명, 신고 당시 증빙, 이 신고를 근거로 한 조치. **신고 대상 카드**를 누르면 대상 화면(연결된 신고)으로, **이 신고로 조치 작성**을 누르면 조치 작성 화면에 이 신고가 자동 연결된다. |
 | 신고 대상 `/reports/targets/:type/:id` | 요약(신고 수·고유 신고 계정·현재 상태·작성자), 연결된 신고, (프로필이면) 이 프로필이 작성한 콘텐츠의 신고, 버전별 증빙, 조치 이력. 상태에 따라 "노출 제한 작성" 또는 "제한 해제 작성". |
-| 조치 작성 `/reports/actions/new` | 적용 중인 제한이 있으면 해제, 없으면 제한을 작성한다. 판단 근거(필수, 1,000자, 제안)와 근거 신고를 고른다. 들어온 신고(`reportIds`)는 미리 선택되고, 이 대상에 연결할 수 없는 신고는 제외를 알린다. 신고 내용은 새 탭으로 열어 작성 중인 내용을 잃지 않게 한다. 다른 관리자가 먼저 처리해 409가 오면 최신 상태를 다시 읽어 알린다. |
+| 조치 작성 `/reports/actions/new` | 적용 중인 제한이 있으면 해제, 없으면 제한을 작성한다. 판단 근거(필수, 1,000자)와 근거 신고를 고른다. 들어온 신고(`reportIds`)는 미리 선택되고, 이 대상에 연결할 수 없는 신고는 제외를 알린다. 신고 내용은 새 탭으로 열어 작성 중인 내용을 잃지 않게 한다. 다른 관리자가 먼저 처리해 409가 오면 최신 상태를 다시 읽어 알린다. |
 | 적용 중인 제한 `/reports/restrictions` | `GET /moderation-actions?activeOnly=true`. 대상 종류로 거르고, 누르면 대상 화면으로 간다. 회원 재검토 요청이 없으므로 운영자가 여기서 검토·해제한다. |
 
 - 근거로 연결할 수 있는 신고: 같은 대상의 신고, 프로필 조치에는 그 프로필이 작성한 콘텐츠의 신고(`canLinkReport`, 화면·mock 공통).
@@ -173,7 +173,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 
 ## API 계약 반영 현황
 
-### 확정 계약으로 반영함 (design/api/admin.md)
+### 확정 계약으로 반영함 (design/api/admin.md, openapi/admin.yaml)
 
 - **공통 오류와 페이지**: 오류 본문의 `requestId`(`X-Request-Id`와 같은 값)를 오류 안내 아래에 "요청 ID"로 보여준다(mock도 붙인다). `limit`는 1~100(벗어나면 `400 VALIDATION_FAILED`), 쓸 수 없는 커서는 `400 INVALID_CURSOR`이고 화면은 커서를 버리고 첫 페이지부터 다시 읽는다.
 - **비밀번호 오류**: `400 PASSWORD_INVALID`와 `password` 필드 코드 `TOO_SHORT`·`TOO_LONG`·`BLOCKED`.
@@ -192,25 +192,15 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **장소 편집 버전**: `AdminPlace.version`·`updatedAt`, `PATCH /places/{placeId}`의 필수 `expectedVersion`, 다르면 `409 PLACE_VERSION_CONFLICT`(아무것도 바꾸지 않음).
 - **초대 링크 활성화**: 링크는 최신 발송 시도의 접수가 확인되면 활성화되고 그때부터 24시간 뒤 만료된다. 활성화할 때 기존 활성 링크를 폐기한다. 실패·확인 불가면 새 링크를 활성화하지 않고 이전 활성 링크는 원래 만료까지 쓸 수 있다. 새 시도를 시작하면 아직 활성화되지 않은 이전 시도는 폐기돼 늦게 접수돼도 활성화하지 않는다. `invitation`은 활성화된 최신 미사용·미폐기 링크만(만료돼도) 보여주고, 링크 사전 확인·수락은 활성화 여부를 확인한다. 수락하면 다른 미사용 초대 링크를 함께 폐기한다.
 - **중복 이메일 초대**: `409 ADMIN_EMAIL_IN_USE`(필드 오류 없음, 추가 발송·역할 변경 없음). `GET /admins?email=`는 정규화한 이메일과 정확히 일치하는 계정만 준다.
+- **신고 목록**: `GET /reports`는 접수 시각 → ID 내림차순. 항목에 `ownerProfileIdAtReport`(신고 당시 소유 프로필)가 있고, `ownerProfileId`로 그 프로필 자체와 그 프로필이 작성한 게시글·대표 리뷰의 신고를 찾는다. 프로필 조치의 근거 신고를 고를 때 쓴다.
+- **노출 조치 오류**: 입력 오류는 `400 MODERATION_INVALID`(`reason`의 `REQUIRED`·`TOO_LONG`, `reportIds`의 `NOT_LINKABLE`, `reversesActionId`의 `NOT_FOUND`), 상태 충돌은 `409 MODERATION_CONFLICT`(화면은 최신 상태를 다시 읽는다). 판단 근거는 1~1,000자. 조치 이력의 조회 조건 오류는 공통 `400 VALIDATION_FAILED`.
+- **분류 코드**: 형식 `^[a-z][a-z0-9_]{1,31}$`(`code`의 `FORMAT`), 중복은 `409 CODE_DUPLICATE`(`code`의 `DUPLICATE`).
+- **초대 입력 오류**: 이메일 형식은 `400 VALIDATION_FAILED`, 역할 오류만 `400 ADMIN_INVALID`.
 - **링크 사전 확인**: `POST /auth/link-validations { purpose, token }` → `200 { expiresAt, email? }`, 쓸 수 없으면 `404 LINK_INVALID`. 링크를 소비하지 않고 발급자의 현재 초대 권한까지 확인한다.
 
-### 확정이 필요해 mock 동작을 유지함
+### 아직 맞지 않는 것
 
-- **대상별 신고 목록** (제안 `GET /report-targets`): 초안의 `GET /reports`는 대상 필터만 있고 처리 상태·제한 여부가 없어 운영자가 볼 대상을 고르기 어렵다. 대상·최신 미리보기·신고 수·고유 신고 계정 수·최근 신고 시각·활성 제한 ID를 주는 목록을 제안한다.
-- **신고 대상 상세** (제안 `GET /report-targets/{type}/{id}`): 대상의 현재 상태(삭제 여부·현재 버전)와 작성 프로필. 신고 이후 내용이 바뀌었는지 판단하는 데 필요하다.
-- **작성 프로필로 신고 거르기** (제안 `GET /reports?ownerProfileId=`): 프로필 조치에 그 프로필이 작성한 콘텐츠의 신고를 근거로 연결하려면 필요하다.
-- **조치 판단 근거 길이**: 초안에 한도가 없다. 1,000자를 제안한다.
-- **조치 409 코드**: 초안은 409만 정한다. mock은 `MODERATION_CONFLICT`(이미 제한 중·이미 종료됨·삭제된 대상)를 쓴다.
-- **적용 중인 제한 목록의 대상 미리보기**: `ModerationAction`에 대상 표시 정보가 없어 대상별 목록과 이어 붙였다.
-- **신고 목록 정렬**: 초안에 순서가 없다. mock은 최신 접수 순.
-- **보관 기한** (제안 필드): 신고 `retainUntil`(실제 파기 예정 시각, 적용 중인 제한의 근거면 `null`), 조치 `retainUntil`, 대상별 목록의 `nextPurgeAt`. 데이터 모델의 `retain_until`은 기본 기한이라, 화면에는 연결된 조치까지 반영한 값이 필요하다.
-- **목록 전체 개수**: 홈 요약 숫자를 위해 지금은 페이지를 모두 받아 센다. 페이지 응답의 `totalCount`나 운영 요약 API가 있으면 좋다.
-
-- **역할 이력** (제안 `GET /admins/{adminId}/role-assignments`): `admin_role_assignments`와 같은 구조(`roleCode`, `grantedAt`, `grantedBy`, `revokedAt`, `revokedBy`), 최근 부여 순, 계정의 전체 이력. decisions.md의 "역할 이력 표시"(제공 여부·조회 범위) 결정에 쓴다.
-- **장소 수정**: 영업 상태가 실제로 바뀔 때 확인 출처·시각 검증 기준.
-- **카테고리 목록 페이지**: 확정 계약대로 `nextCursor`를 따라 모든 페이지를 이어 받아 선택 목록을 만든다.
-
-임시 오류 코드는 [errors.ts](src/clients/errors.ts)에 확정/임시를 함께 정리했다.
+콘솔이 제안해 mock으로만 동작하는 API·필드, 코드 이름이 없는 오류, docs에서 정할 정책은 [docs/api-alignment.md](docs/api-alignment.md)에 정리했다. 오류 코드의 확정/임시 구분은 [errors.ts](src/clients/errors.ts)에 있다.
 
 ## 아직 없는 것
 
