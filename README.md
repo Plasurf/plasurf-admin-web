@@ -116,7 +116,8 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 | 재설정 요청 결과 | 계정 존재 여부와 관계없이 같은 안내. mock은 ACTIVE 계정에만 메일을 보낸다. 재요청하면 이전 링크는 폐기된다. |
 | 재설정 완료 | 자동 로그인하지 않고 `/login?reason=password-reset`으로 보낸다. 해당 관리자의 기존 세션은 모두 폐기된다. |
 | 초대 수락 완료 | 자동 로그인하지 않고 `/login?reason=activated`로 보낸다. |
-| 쓸 수 없는 링크 | 만료·사용·폐기·발급자 권한 상실을 구분하지 않고 하나의 안내로 보여준다. 재설정은 "다시 받기", 초대는 "재발급 요청" 안내. |
+| 링크 사전 확인 | 화면을 열 때 `POST /auth/link-validations`로 링크를 먼저 확인한다. 쓸 수 없으면(`404 LINK_INVALID`) 입력 폼 없이 바로 안내하고, 유효하면 만료 시각과 (초대 링크만) 초대받은 이메일을 읽기 전용으로 보여준다. 확인이 일시적으로 실패하면 폼을 보여주고 제출할 때 다시 확인한다. |
+| 쓸 수 없는 링크 | 만료·사용·폐기·발급자 권한 상실을 구분하지 않고 하나의 안내로 보여준다. 재설정은 "다시 받기", 초대는 "재발급 요청" 안내. 입력 중에 만료되면 제출할 때 같은 안내로 바뀐다. |
 | 링크 만료 시간 (mock) | 초대 72시간, 재설정 30분. 실제 값은 미정(design/api/decisions.md). |
 | 토큰 노출 | `<meta name="referrer" content="strict-origin">`: 외부 요청에는 출처만 보내 토큰이 든 경로·쿼리가 새지 않는다(카카오 지도 도메인 확인 때문에 `no-referrer` 대신 사용). 완료 후에는 `replace`로 이동해 토큰 주소가 뒤로 가기 기록에 남지 않는다. |
 
@@ -177,6 +178,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **장소 사진**: 최대 5장, 첫 번째가 대표. `POST /place-photo-uploads`로 업로드 주소를 받아 원본을 보내고(mock은 전송을 흉내 냄), `GET /place-photo-uploads/{uploadId}`를 조회해 `ready`가 되면 목록에 넣는다. 저장은 `photos: [{ photoId } | { uploadId, source? }]`, 생략하면 유지·`[]`는 모두 제거. 출처는 새 사진에만 선택 입력. 준비 안 됨·소비·만료 업로드는 `409 PLACE_PHOTO_UPLOAD_UNAVAILABLE`로 사진 목록에 오류를 보여준다. 응답 사진은 `{ id, url, source }`.
 - **초대 메일 발송 상태**: 초대는 `201 AdminAccountSummary`, 재발급은 `202 { invitationDelivery }`. `invitationDelivery.status`(`pending`·`accepted`·`failed`·`unknown`)와 갱신 시각을 보여주고, `pending` 동안 목록·상세를 1.5초마다 다시 읽는다. `accepted`는 발송 서비스가 접수했다는 뜻이다.
 - **공통 오류 `details`**: `ApiError.details`로 오류별 부가 값을 받는다.
+- **링크 사전 확인**: `POST /auth/link-validations { purpose, token }` → `200 { expiresAt, email? }`, 쓸 수 없으면 `404 LINK_INVALID`. 링크를 소비하지 않고 발급자의 현재 초대 권한까지 확인한다.
 
 ### 확정이 필요해 mock 동작을 유지함
 
@@ -189,7 +191,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **신고 목록 정렬**: 초안에 순서가 없다. mock은 최신 접수 순.
 - **목록 전체 개수**: 홈 요약 숫자를 위해 지금은 페이지를 모두 받아 센다. 페이지 응답의 `totalCount`나 운영 요약 API가 있으면 좋다.
 
-- **인증 링크**: 화면 진입 시 링크 유효성·초대 이메일 확인 API, `LINK_INVALID` 응답, 비밀번호 재설정 요청 한도와 `429` 처리.
+- **인증 링크**: 비밀번호 재설정 요청 한도와 `429` 처리.
 - **관리자 계정**: `GET /admins/{adminId}`, 활성화 시각·초대 발급자, 목록의 초대 링크 발급·만료 시각(`invitation`), 역할 없이 초대할 수 있는지.
 - **분류 사용 수**: 저장 전 영향 범위를 보여주는 `placeCount`·`primaryPlaceCount`(mock만 제공. 없으면 서버 409로만 안내된다).
 - **장소 목록·수정**: 관리 목록의 `lotAddress`·`region`·대표 `photo`, 동시 수정 방지 버전 확인, 영업 상태가 실제로 바뀔 때 확인 출처·시각 검증 기준. 버전 충돌 시에는 입력 내용을 보존하고 최신 장소 정보를 다시 보여주는 흐름을 제안한다.
