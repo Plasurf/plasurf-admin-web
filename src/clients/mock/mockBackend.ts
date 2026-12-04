@@ -1,5 +1,5 @@
 import { createAdminsApi } from './adminsApi';
-import { createAuthApi, seedAuthState } from './authApi';
+import { createAuthApi, seedAuthState, settleInvitations } from './authApi';
 import { SEED_CATEGORIES, SEED_LABELS, seedPlaces } from './catalogSeed';
 import { createModerationApi } from './moderationApi';
 import { seedModeration } from './moderationSeed';
@@ -39,7 +39,7 @@ export function createMockBackend({
   processingDelayMs = 0,
   ...options
 }: MockStoreOptions & { processImage?: ImageProcessor; processingDelayMs?: number } = {}) {
-  const store = createMockStore(seedState, options);
+  const store = createMockStore(seedState, options, settleInvitations);
   const auth = createAuthApi(store);
 
   return {

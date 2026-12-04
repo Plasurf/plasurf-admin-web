@@ -17,7 +17,7 @@ import {
   applyRoleChange,
   invitationDeliveryView,
   issueToken,
-  isUnused,
+  activeInvitation,
   recordRoleGrant,
   requirePermission,
 } from './authApi';
@@ -28,10 +28,8 @@ const forbidden = (message: string) => new ApiError(403, 'FORBIDDEN', message);
 const notFound = () => new ApiError(404, 'NOT_FOUND', '관리자를 찾을 수 없습니다.');
 
 function toSummary(admin: MockAdminRecord, state: MockState, now: number): AdminAccountSummary {
-  const token =
-    admin.status === 'INVITED'
-      ? state.tokens.find((t) => t.adminId === admin.id && t.purpose === 'INVITATION' && isUnused(t))
-      : undefined;
+  // 발송 접수가 확인돼 활성화된 링크만 보여준다. 새 시도가 실패·확인 불가여도 이전 활성 링크가 남을 수 있다.
+  const token = admin.status === 'INVITED' ? activeInvitation(state, admin.id) : undefined;
   return {
     id: admin.id,
     email: admin.email,
@@ -40,7 +38,7 @@ function toSummary(admin: MockAdminRecord, state: MockState, now: number): Admin
     createdAt: admin.createdAt,
     invitationDelivery: invitationDeliveryView(admin, now),
     // 만료된 링크도 보여줘야 재발급이 필요한지 알 수 있다.
-    invitation: token ? { issuedAt: token.issuedAt, expiresAt: token.expiresAt } : null,
+    invitation: token ? { issuedAt: token.issuedAt, expiresAt: token.expiresAt! } : null,
   };
 }
 
@@ -102,7 +100,8 @@ export function createAdminsApi(store: MockStore) {
       const state = store.getState();
       const admin = state.admins.find((a) => a.id === adminId);
       if (!admin) throw notFound();
-      const token = state.tokens.find((t) => t.adminId === admin.id && t.purpose === 'INVITATION' && isUnused(t));
+      // 표시 중인 초대 링크의 발급자
+      const token = admin.status === 'INVITED' ? activeInvitation(state, admin.id) : undefined;
       const issuer = token && state.admins.find((a) => a.id === token.issuedByAdminId);
       return {
         ...toSummary(admin, state, now()),

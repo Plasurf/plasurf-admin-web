@@ -23,7 +23,8 @@ describe('mock 관리자 초대', () => {
     const before = backend.getState().outbox.length;
     const account = await backend.adminAccounts.invite({ email: ' New@Plasurf.test ', roleCodes: ['SUPERADMIN'] });
     expect(account).toMatchObject({ email: 'new@plasurf.test', status: 'invited', roleCodes: ['SUPERADMIN'] });
-    expect(account.invitation).not.toBeNull();
+    // 링크는 발송 접수가 확인된 뒤에 활성화된다.
+    expect(account.invitation).toBeNull();
     expect(account.invitationDelivery?.status).toBe('pending');
     expect(backend.getState().outbox.length).toBe(before + 1);
   });
@@ -80,13 +81,94 @@ describe('mock 관리자 초대', () => {
     expect((await failure(backend.adminAccounts.reissueInvitation(ids.owner))).code).toBe('ADMIN_ALREADY_ACTIVE');
   });
 
-  it('재발급하면 이전 링크는 폐기된다', async () => {
-    const { backend, ids } = await as('owner@plasurf.test');
+  it('재발급하면 새 링크의 접수가 확인될 때 이전 링크가 폐기된다', async () => {
+    let now = Date.now();
+    const { backend, ids } = await as('owner@plasurf.test', () => now);
     const old = backend.getState().tokens.find((t) => t.adminId === ids.invited)!;
     await backend.adminAccounts.reissueInvitation(ids.invited);
+    // 접수 확인 전에는 이전 링크가 그대로 표시·사용 가능하다.
+    expect((await backend.adminAccounts.get(ids.invited)).invitation?.issuedAt).toBe(old.issuedAt);
+    await backend.auth.validateLink({ purpose: 'invitation', token: old.token });
+
+    now += 10_000;
+    const after = await backend.adminAccounts.get(ids.invited);
+    expect(after.invitation?.issuedAt).not.toBe(old.issuedAt);
+    expect(Date.parse(after.invitation!.expiresAt) - Date.parse(after.invitation!.issuedAt)).toBe(
+      24 * 60 * 60 * 1000 + 2_000, // 발급 2초 뒤 접수 확인, 그로부터 24시간
+    );
     expect(
       (await failure(backend.auth.acceptInvitation({ token: old.token, password: 'a long enough password' }))).code,
     ).toBe('LINK_INVALID');
+  });
+});
+
+describe('mock 초대 링크 활성화 (발송 접수 확인 후)', () => {
+  const PASSWORD = 'a long enough password';
+  const newest = (backend: Awaited<ReturnType<typeof as>>['backend'], adminId: string) =>
+    backend
+      .getState()
+      .tokens.filter((t) => t.adminId === adminId && t.purpose === 'INVITATION')
+      .at(-1)!;
+
+  it('접수 확인 전 링크는 쓸 수 없고, 확인 후 24시간 동안 쓸 수 있다', async () => {
+    let now = Date.now();
+    const { backend } = await as('super@plasurf.test', () => now);
+    const account = await backend.adminAccounts.invite({ email: 'a@plasurf.test', roleCodes: ['SUPERADMIN'] });
+    const { token } = newest(backend, account.id);
+    expect((await failure(backend.auth.validateLink({ purpose: 'invitation', token }))).code).toBe('LINK_INVALID');
+
+    now += 2_000;
+    expect((await backend.adminAccounts.get(account.id)).invitation).not.toBeNull();
+    await backend.auth.validateLink({ purpose: 'invitation', token });
+
+    now += 24 * 60 * 60 * 1000;
+    expect((await failure(backend.auth.validateLink({ purpose: 'invitation', token }))).code).toBe('LINK_INVALID');
+  });
+
+  it('발송 실패·확인 불가면 새 링크는 활성화되지 않고 이전 활성 링크가 원래 만료까지 남는다', async () => {
+    let now = Date.now();
+    const { backend, ids } = await as('owner@plasurf.test', () => now);
+    const old = newest(backend, ids.invited);
+    for (const outcome of ['failed', 'unknown'] as const) {
+      backend.dev.setEmailDeliveryOutcome(outcome);
+      await backend.adminAccounts.reissueInvitation(ids.invited);
+      const attempt = newest(backend, ids.invited);
+      now += 10_000;
+      const detail = await backend.adminAccounts.get(ids.invited);
+      expect(detail.invitationDelivery?.status).toBe(outcome);
+      expect(detail.invitation).toEqual({ issuedAt: old.issuedAt, expiresAt: old.expiresAt });
+      expect((await failure(backend.auth.validateLink({ purpose: 'invitation', token: attempt.token }))).code).toBe(
+        'LINK_INVALID',
+      );
+    }
+    await backend.auth.acceptInvitation({ token: old.token, password: PASSWORD });
+  });
+
+  it('새 시도가 시작되면 아직 활성화되지 않은 이전 시도는 늦게 접수돼도 활성화되지 않는다', async () => {
+    let now = Date.now();
+    const { backend } = await as('super@plasurf.test', () => now);
+    backend.dev.setEmailDeliveryOutcome('unknown');
+    const account = await backend.adminAccounts.invite({ email: 'b@plasurf.test', roleCodes: ['SUPERADMIN'] });
+    const first = newest(backend, account.id);
+    backend.dev.setEmailDeliveryOutcome('accepted');
+    await backend.adminAccounts.reissueInvitation(account.id);
+    expect(backend.getState().tokens.find((t) => t.id === first.id)?.revokedAt).not.toBeNull();
+    now += 10_000;
+    const second = newest(backend, account.id);
+    await backend.adminAccounts.list();
+    expect(backend.getState().tokens.find((t) => t.id === second.id)?.activatedAt).not.toBeNull();
+    expect((await failure(backend.auth.validateLink({ purpose: 'invitation', token: first.token }))).code).toBe(
+      'LINK_INVALID',
+    );
+  });
+
+  it('수락하면 접수 대기 중인 다른 시도도 폐기된다', async () => {
+    const { backend, ids } = await as('owner@plasurf.test');
+    const old = newest(backend, ids.invited);
+    await backend.adminAccounts.reissueInvitation(ids.invited);
+    const pending = newest(backend, ids.invited);
+    await backend.auth.acceptInvitation({ token: old.token, password: PASSWORD });
+    expect(backend.getState().tokens.find((t) => t.id === pending.id)?.revokedAt).not.toBeNull();
   });
 });
 

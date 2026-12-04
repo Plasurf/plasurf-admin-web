@@ -165,11 +165,13 @@ describe('mock 초대 수락', () => {
   });
 
   it('다른 관리자가 재발급한 링크로는 수락할 수 있다', async () => {
-    const backend = createMockBackend();
+    let now = Date.now();
+    const backend = createMockBackend({ now: () => now });
     const invitation = latestToken(backend, 'INVITATION');
     backend.dev.setRole(invitation.issuedByAdminId!, 'SUPERADMIN', false);
     backend.dev.reissueInvitation(invitation.adminId);
     const { token } = latestToken(backend, 'INVITATION');
+    now += 10_000; // 발송 접수 확인 → 활성화
     await backend.auth.acceptInvitation({ token, password: NEW_PASSWORD });
   });
 

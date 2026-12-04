@@ -177,7 +177,10 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
                       </Badge>
                     </Group>
                     <Text size="xs" c="dimmed">
-                      {new Date(email.sentAt).toLocaleString()} 발송 · {new Date(token.expiresAt).toLocaleString()} 만료
+                      {new Date(email.sentAt).toLocaleString()} 발송 ·{' '}
+                      {token.expiresAt
+                        ? `${new Date(token.expiresAt).toLocaleString()} 만료`
+                        : '접수 확인 전(링크 비활성)'}
                     </Text>
                     <Group gap={6}>
                       <Button

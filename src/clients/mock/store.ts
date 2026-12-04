@@ -51,7 +51,12 @@ export interface MockTokenRecord {
   purpose: MockTokenPurpose;
   issuedByAdminId: string | null;
   issuedAt: string;
-  expiresAt: string;
+  /** 재설정은 발급부터 30분. 초대는 활성화부터 24시간이고 활성화 전에는 null */
+  expiresAt: string | null;
+  /** 초대 링크: 발송 접수가 확인돼 쓸 수 있게 된 시각. 재설정은 발급 시각과 같다. */
+  activatedAt: string | null;
+  /** 초대 링크: 이 발송 시도의 결과와 확정 시각(mock). 확정되면 settled */
+  delivery?: { outcome: 'accepted' | 'failed' | 'unknown'; resolveAt: string; settled: boolean };
   consumedAt: string | null;
   revokedAt: string | null;
 }
@@ -221,7 +226,7 @@ export interface MockState {
   moderationActions: MockModerationAction[];
 }
 
-const STORAGE_KEY = 'plasurf-admin-mock-v7';
+const STORAGE_KEY = 'plasurf-admin-mock-v8';
 
 export interface MockStoreOptions {
   /** 상태 보존용. 없으면 메모리에만 둔다. */
@@ -232,7 +237,12 @@ export interface MockStoreOptions {
 
 export type MockStore = ReturnType<typeof createMockStore>;
 
-export function createMockStore(seed: (store: { now: () => number }) => MockState, options: MockStoreOptions = {}) {
+export function createMockStore(
+  seed: (store: { now: () => number }) => MockState,
+  options: MockStoreOptions = {},
+  /** 요청마다 먼저 반영할 시간 경과 결과(예: 초대 메일 접수 확인). 바꿀 게 있으면 true */
+  settle?: (state: MockState, now: number) => boolean,
+) {
   const { storage = null, latencyMs = 0, now = Date.now } = options;
   let state: MockState = load() ?? seed({ now });
   const listeners = new Set<() => void>();
@@ -280,6 +290,8 @@ export function createMockStore(seed: (store: { now: () => number }) => MockStat
     /** 네트워크 지연과 장애 주입 */
     async respond() {
       if (latencyMs > 0) await new Promise((resolve) => setTimeout(resolve, latencyMs));
+      // 서버 밖에서 일어난 일(발송 결과 수신 등)은 장애와 무관하게 먼저 반영한다.
+      if (settle?.(state, now())) update((draft) => void settle(draft, now()));
       if (state.failureMode === 'unavailable') {
         throw new ApiError(503, 'SERVICE_UNAVAILABLE', '일시적인 문제가 발생했습니다.');
       }

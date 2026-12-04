@@ -60,11 +60,13 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
           invitationDelivery.status === 'failed'
             ? {
                 color: 'amber',
-                message: '새 링크는 만들었지만 메일 발송이 실패했습니다. 잠시 후 다시 재발급해 주세요.',
+                message:
+                  '메일 발송이 실패해 새 링크를 활성화하지 않았습니다. 이메일 주소를 확인하고 다시 재발급해 주세요.',
               }
             : {
                 color: 'green',
-                message: '재발급을 접수했습니다. 이전 링크는 더 이상 쓸 수 없고, 메일 발송 상태는 아래에서 확인합니다.',
+                message:
+                  '재발급을 요청했습니다. 메일 발송 접수가 확인되면 새 링크가 활성화되고 이전 링크는 폐기됩니다.',
               },
         ),
       onError: () => notifications.show({ color: 'red', message: '초대 링크를 재발급하지 못했습니다.' }),
@@ -120,6 +122,11 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
                   <Text size="sm" c={invitation.warn ? 'red.8' : undefined}>
                     {invitation.text}
                   </Text>
+                  {invitation.note && (
+                    <Text size="xs" c="dimmed">
+                      {invitation.note}
+                    </Text>
+                  )}
                   {account.invitationDelivery && <DeliveryBadge delivery={account.invitationDelivery} withTime />}
                   {account.invitationDelivery?.status === 'failed' && (
                     <Text size="xs" c="red.8">
@@ -137,7 +144,8 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
                     </Text>
                   )}
                   <Text size="xs" c="dimmed">
-                    재발급하면 이전 링크는 폐기됩니다. 초대한 관리자가 초대 권한을 잃으면 쓰지 않은 링크도 폐기됩니다.
+                    링크는 메일 발송 접수가 확인되면 활성화돼 24시간 동안 쓸 수 있습니다. 재발급한 링크가 활성화되면
+                    이전 링크는 폐기됩니다. 초대한 관리자가 초대 권한을 잃으면 쓰지 않은 링크도 폐기됩니다.
                   </Text>
                 </Stack>
                 <Button

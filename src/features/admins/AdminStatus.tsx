@@ -6,11 +6,17 @@ import {
   type InvitationDelivery,
 } from '../../domain/adminAccounts';
 
-/** 초대 중 계정에 쓸 수 있는 링크가 없거나 만료됐으면 재발급이 필요하다. */
+/** 활성화된 초대 링크가 있고 아직 만료되지 않았는지 */
+function hasUsableLink(account: AdminAccountSummary): boolean {
+  return !!account.invitation && Date.parse(account.invitation.expiresAt) > Date.now();
+}
+
+/**
+ * 초대 중 계정에 쓸 수 있는 링크가 없거나 만료됐으면 재발급이 필요하다.
+ * 최신 발송 시도의 접수를 확인하는 중(pending)이면 곧 링크가 활성화될 수 있으니 기다린다.
+ */
 export function needsReissue(account: AdminAccountSummary): boolean {
-  return (
-    account.status === 'invited' && (!account.invitation || Date.parse(account.invitation.expiresAt) <= Date.now())
-  );
+  return account.status === 'invited' && !hasUsableLink(account) && account.invitationDelivery?.status !== 'pending';
 }
 
 /** showDelivery: 목록에서는 실패·확인 불가 발송 상태도 함께 보여준다. 상세는 초대 링크 영역에서 따로 보여준다. */
@@ -46,15 +52,33 @@ export function AdminStatusBadge({
   );
 }
 
-/** 상세 화면의 초대 링크 설명 */
-export function invitationText(account: AdminAccountSummary): { text: string; warn: boolean } {
-  if (!account.invitation) return { text: '쓸 수 있는 링크가 없습니다(사용·폐기됨). 재발급이 필요합니다.', warn: true };
-  if (Date.parse(account.invitation.expiresAt) <= Date.now()) {
-    return { text: `${formatDateTime(account.invitation.expiresAt)}에 만료됐습니다. 재발급이 필요합니다.`, warn: true };
+/**
+ * 상세 화면의 초대 링크 설명.
+ * 링크는 메일 발송 접수가 확인돼야 활성화되고, 그때부터 24시간 쓸 수 있다.
+ * 최신 시도가 실패·확인 불가여도 이전에 활성화된 링크는 원래 만료 시각까지 쓸 수 있다.
+ */
+export function invitationText(account: AdminAccountSummary): { text: string; warn: boolean; note?: string } {
+  const pending = account.invitationDelivery?.status === 'pending';
+  const { invitation } = account;
+  if (hasUsableLink(account)) {
+    const latestNotActive = account.invitationDelivery && account.invitationDelivery.status !== 'accepted';
+    return {
+      text: `${formatDateTime(invitation!.issuedAt)} 발급 · ${formatDateTime(invitation!.expiresAt)} 만료`,
+      warn: false,
+      note: latestNotActive
+        ? pending
+          ? '새 링크는 발송 접수가 확인되면 활성화되고, 그때 이 링크는 폐기됩니다.'
+          : '최근 재발급 링크는 활성화되지 않았습니다. 이 링크는 만료 시각까지 쓸 수 있습니다.'
+        : undefined,
+    };
+  }
+  const expired = invitation ? `이전 링크는 ${formatDateTime(invitation.expiresAt)}에 만료됐습니다. ` : '';
+  if (pending) {
+    return { text: `${expired}메일 발송 접수를 확인하는 중입니다. 접수되면 링크가 활성화됩니다.`, warn: false };
   }
   return {
-    text: `${formatDateTime(account.invitation.issuedAt)} 발급 · ${formatDateTime(account.invitation.expiresAt)} 만료`,
-    warn: false,
+    text: invitation ? `${expired}재발급이 필요합니다.` : '쓸 수 있는 링크가 없습니다. 재발급이 필요합니다.',
+    warn: true,
   };
 }
 

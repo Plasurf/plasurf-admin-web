@@ -24,9 +24,9 @@ const RESET_WINDOW_MS = 60 * 60 * 1000;
 const RESET_REQUESTER_LIMIT = 10;
 const RESET_EMAIL_LIMIT = 3;
 const SESSION_ABSOLUTE_MS = 8 * 60 * 60 * 1000;
-/** 링크 만료 시간은 미정(design/api/decisions.md). 프로토타입 임시값 */
+/** 링크 유효 시간: 초대는 활성화부터 24시간, 재설정은 발급부터 30분. design/authentication.md */
 const TOKEN_TTL_MS: Record<MockTokenPurpose, number> = {
-  INVITATION: 72 * 60 * 60 * 1000,
+  INVITATION: 24 * 60 * 60 * 1000,
   PASSWORD_RESET: 30 * 60 * 1000,
 };
 /** 이 횟수만큼 연속 실패하면 대기 시작. 이후 실패마다 대기시간을 두 배로 늘린다. */
@@ -42,8 +42,13 @@ export function isUnused(token: MockTokenRecord) {
   return !token.consumedAt && !token.revokedAt;
 }
 
-/** 토큰 발급: 같은 계정·용도의 미사용 링크를 폐기하고 새 링크와 메일을 등록한다. */
-/** 반환값: 메일 발송 접수 여부 (발송 실패 장애 주입 시 false) */
+/**
+ * 토큰 발급.
+ * - 재설정: 같은 계정의 미사용 재설정 링크를 폐기하고 바로 쓸 수 있는 링크를 만든다.
+ * - 초대: 새 발송 시도를 등록한다. 아직 활성화되지 않은 이전 시도는 폐기하지만,
+ *   이미 활성화된 링크는 새 시도의 접수가 확인될 때까지(settleInvitations) 원래 만료 시각까지 쓸 수 있다.
+ * 반환값: 메일 발송 접수 여부 (발송 실패 장애 주입 시 false)
+ */
 export function issueToken(
   draft: MockState,
   now: number,
@@ -54,9 +59,15 @@ export function issueToken(
   const admin = draft.admins.find((a) => a.id === adminId);
   if (!admin) return false;
   const iso = (ms: number) => new Date(ms).toISOString();
+  const invitation = purpose === 'INVITATION';
+  if (invitation) settleInvitations(draft, now);
   for (const token of draft.tokens) {
-    if (token.adminId === adminId && token.purpose === purpose && isUnused(token)) token.revokedAt = iso(now);
+    if (token.adminId !== adminId || token.purpose !== purpose || !isUnused(token)) continue;
+    if (!invitation || !token.activatedAt) token.revokedAt = iso(now);
   }
+  // 발송 서비스의 접수 결과는 조금 뒤에 확정된다. 확인 시한 안에 답이 없으면 unknown.
+  const outcome = draft.emailDeliveryOutcome;
+  const resolveAt = iso(now + DELIVERY_RESOLVE_MS[outcome]);
   const token: MockTokenRecord = {
     id: crypto.randomUUID(),
     token: crypto.randomUUID().replaceAll('-', ''),
@@ -64,20 +75,56 @@ export function issueToken(
     purpose,
     issuedByAdminId,
     issuedAt: iso(now),
-    expiresAt: iso(now + TOKEN_TTL_MS[purpose]),
+    expiresAt: invitation ? null : iso(now + TOKEN_TTL_MS[purpose]),
+    activatedAt: invitation ? null : iso(now),
+    ...(invitation && { delivery: { outcome, resolveAt, settled: false } }),
     consumedAt: null,
     revokedAt: null,
   };
   draft.tokens.push(token);
-  // 발송 서비스의 접수 결과는 조금 뒤에 확정된다. 확인 시한 안에 답이 없으면 unknown.
-  const outcome = draft.emailDeliveryOutcome;
-  if (purpose === 'INVITATION') {
-    admin.invitationDelivery = { requestedAt: iso(now), outcome, resolveAt: iso(now + DELIVERY_RESOLVE_MS[outcome]) };
-  }
-  // 발송이 실패해도 링크와 계정은 남는다. 메일만 나가지 않는다.
+  if (invitation) admin.invitationDelivery = { requestedAt: iso(now), outcome, resolveAt };
+  // 발송이 실패하면 메일이 나가지 않는다. 확인 불가(unknown)는 메일이 나갔을 수도 있지만 링크는 활성화되지 않는다.
   if (outcome === 'failed') return false;
   draft.outbox.push({ id: crypto.randomUUID(), to: admin.email, tokenId: token.id, sentAt: iso(now) });
   return true;
+}
+
+/**
+ * 초대 발송 결과 반영. 확정 시각이 지난 시도를 확정 순서대로 처리한다.
+ * 접수(accepted)가 확인되고 계정이 여전히 INVITED이며 발급자에게 초대 권한이 있으면
+ * 새 링크를 활성화(활성화부터 24시간)하고 기존 활성 링크를 폐기한다. 실패·확인 불가는 활성화하지 않는다.
+ * 새 시도가 시작되며 폐기된 시도는 늦게 결과가 와도 활성화하지 않는다.
+ * 반환값: 바꾼 것이 있는지
+ */
+export function settleInvitations(draft: MockState, now: number): boolean {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const due = draft.tokens
+    .filter((t) => t.delivery && !t.delivery.settled && Date.parse(t.delivery.resolveAt) <= now)
+    .sort((a, b) => a.delivery!.resolveAt.localeCompare(b.delivery!.resolveAt));
+  for (const token of due) {
+    token.delivery!.settled = true;
+    if (token.delivery!.outcome !== 'accepted' || !isUnused(token)) continue;
+    const admin = draft.admins.find((a) => a.id === token.adminId);
+    if (admin?.status !== 'INVITED') continue;
+    if (token.issuedByAdminId) {
+      const issuer = draft.admins.find((a) => a.id === token.issuedByAdminId);
+      if (!issuer || !hasPermission(issuer.roleCodes, 'admins:manage')) continue;
+    }
+    const at = Date.parse(token.delivery!.resolveAt);
+    for (const other of draft.tokens) {
+      if (other.adminId === token.adminId && other.purpose === 'INVITATION' && other.activatedAt && isUnused(other)) {
+        other.revokedAt = iso(at);
+      }
+    }
+    token.activatedAt = iso(at);
+    token.expiresAt = iso(at + TOKEN_TTL_MS.INVITATION);
+  }
+  return due.length > 0;
+}
+
+/** 표시 중인 초대 링크: 활성화된 미사용·미폐기 링크(만료돼도 보여준다) */
+export function activeInvitation(state: MockState, adminId: string): MockTokenRecord | undefined {
+  return state.tokens.find((t) => t.adminId === adminId && t.purpose === 'INVITATION' && t.activatedAt && isUnused(t));
 }
 
 /** 접수 결과가 확정되기까지 걸리는 시간 (mock) */
@@ -205,8 +252,10 @@ export function seedAuthState(
     outbox: [],
     emailDeliveryOutcome: 'accepted' as const,
   };
-  // super@가 invited@를 초대한 상태로 시작한다. super@의 역할을 빼면 이 링크가 폐기된다.
-  issueToken(seeded as unknown as MockState, now, INVITED_ID, 'INVITATION', SUPER_ID);
+  // super@가 1시간 전에 invited@를 초대했고 메일 접수가 확인돼 링크가 활성화된 상태로 시작한다.
+  // super@의 역할을 빼면 이 링크가 폐기된다.
+  issueToken(seeded as unknown as MockState, now - 60 * 60 * 1000, INVITED_ID, 'INVITATION', SUPER_ID);
+  settleInvitations(seeded as unknown as MockState, now);
   return seeded;
 }
 
@@ -285,7 +334,9 @@ export function createAuthApi(store: MockStore) {
   ): { token: MockTokenRecord; admin: MockAdminRecord } | null {
     const state = store.getState();
     const token = state.tokens.find((t) => t.token === raw && t.purpose === purpose);
-    if (!token || !isUnused(token) || Date.parse(token.expiresAt) <= now()) return null;
+    // 초대 링크는 발송 접수가 확인돼 활성화된 뒤에만 쓸 수 있다.
+    if (!token || !isUnused(token) || !token.activatedAt || !token.expiresAt) return null;
+    if (Date.parse(token.expiresAt) <= now()) return null;
     const admin = state.admins.find((a) => a.id === token.adminId);
     if (!admin || admin.status !== (purpose === 'INVITATION' ? 'INVITED' : 'ACTIVE')) return null;
     if (purpose === 'INVITATION' && token.issuedByAdminId) {
@@ -393,8 +444,8 @@ export function createAuthApi(store: MockStore) {
       const link = usableLink(input.token, input.purpose === 'invitation' ? 'INVITATION' : 'PASSWORD_RESET');
       if (!link) throw linkInvalid();
       return input.purpose === 'invitation'
-        ? { expiresAt: link.token.expiresAt, email: link.admin.email }
-        : { expiresAt: link.token.expiresAt };
+        ? { expiresAt: link.token.expiresAt!, email: link.admin.email }
+        : { expiresAt: link.token.expiresAt! };
     },
 
     async resetPassword(input: { token: string; password: string }): Promise<void> {
@@ -426,6 +477,12 @@ export function createAuthApi(store: MockStore) {
         target.status = 'ACTIVE';
         target.activatedAt = iso();
         draft.tokens.find((t) => t.id === token.id)!.consumedAt = iso();
+        // 다른 미사용 초대 링크(접수 대기 중인 시도 포함)는 함께 폐기한다.
+        for (const other of draft.tokens) {
+          if (other.adminId === admin.id && other.purpose === 'INVITATION' && isUnused(other)) {
+            other.revokedAt = iso();
+          }
+        }
       });
     },
   };
@@ -479,9 +536,13 @@ export function createAuthApi(store: MockStore) {
 }
 
 /** 토큰의 현재 상태(개발 패널 표시용) */
-export function mockTokenStatus(token: MockTokenRecord, now = Date.now()): '사용됨' | '폐기됨' | '만료됨' | '유효' {
+export function mockTokenStatus(
+  token: MockTokenRecord,
+  now = Date.now(),
+): '사용됨' | '폐기됨' | '만료됨' | '활성화 전' | '유효' {
   if (token.consumedAt) return '사용됨';
   if (token.revokedAt) return '폐기됨';
+  if (!token.activatedAt || !token.expiresAt) return '활성화 전';
   if (Date.parse(token.expiresAt) <= now) return '만료됨';
   return '유효';
 }

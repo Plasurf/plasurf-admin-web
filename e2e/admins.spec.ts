@@ -9,7 +9,7 @@ test('SUPERADMIN에게 OWNER 계정의 역할은 잠겨 있다', async ({ page }
   await expect(page.getByRole('button', { name: '역할' })).toHaveCount(0);
 });
 
-test('초대하면 상세로 이동하고, 메일 접수 대기가 발송 접수됨으로 바뀐다', async ({ page }) => {
+test('초대하면 상세로 이동하고, 메일 발송 접수가 확인되면 링크가 활성화된다', async ({ page }) => {
   await login(page, '/admins');
   await page.getByRole('button', { name: '관리자 초대' }).click();
   await page.getByLabel('이메일').fill('QA.Tester@Plasurf.test');
@@ -17,8 +17,12 @@ test('초대하면 상세로 이동하고, 메일 접수 대기가 발송 접수
 
   await expect(page).toHaveURL(/\/admins\/[\w-]+$/);
   await expect(page.getByRole('heading', { name: /qa\.tester@plasurf\.test/ })).toBeVisible();
+  // 링크는 발송 접수가 확인된 뒤에 활성화된다.
   await expect(page.getByText('메일 접수 대기')).toBeVisible();
+  await expect(page.getByText(/메일 발송 접수를 확인하는 중/)).toBeVisible();
+  await expect(page.getByText('재발급 필요')).toHaveCount(0);
   await expect(page.getByText('메일 발송 접수됨')).toBeVisible({ timeout: 8_000 });
+  await expect(page.getByText(/발급 · .* 만료/)).toBeVisible();
 });
 
 test('OWNER는 자신의 SUPERADMIN을 태그로 해제하고 다시 추가한다', async ({ page }) => {
