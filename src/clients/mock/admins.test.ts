@@ -30,9 +30,15 @@ describe('mock 관리자 초대', () => {
 
   it('이메일 중복은 대소문자 무관 409, OWNER는 초대 역할로 줄 수 없다', async () => {
     const { backend } = await as('super@plasurf.test');
-    expect((await failure(backend.adminAccounts.invite({ email: 'SUPER@plasurf.test', roleCodes: [] }))).status).toBe(
-      409,
-    );
+    const empty = await failure(backend.adminAccounts.invite({ email: 'x@plasurf.test', roleCodes: [] }));
+    expect([empty.status, empty.code, empty.fieldErrors]).toEqual([
+      400,
+      'ADMIN_INVALID',
+      [{ field: 'roleCodes', code: 'REQUIRED' }],
+    ]);
+    expect(
+      (await failure(backend.adminAccounts.invite({ email: 'SUPER@plasurf.test', roleCodes: ['SUPERADMIN'] }))).status,
+    ).toBe(409);
     const owner = await failure(backend.adminAccounts.invite({ email: 'x@plasurf.test', roleCodes: ['OWNER'] }));
     expect(owner.fieldErrors).toContainEqual({ field: 'roleCodes', code: 'NOT_GRANTABLE' });
   });

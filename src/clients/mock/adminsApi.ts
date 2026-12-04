@@ -116,7 +116,9 @@ export function createAdminsApi(store: MockStore) {
       const roles = [...new Set(input.roleCodes)];
       const fieldErrors = [];
       if (!EMAIL_PATTERN.test(email)) fieldErrors.push({ field: 'email', code: 'FORMAT' });
-      if (roles.some((r) => !(GRANTABLE_ROLES as readonly string[]).includes(r))) {
+      // 역할 배열이 비었거나 부여할 수 없는 역할이 있으면 400 ADMIN_INVALID
+      if (roles.length === 0) fieldErrors.push({ field: 'roleCodes', code: 'REQUIRED' });
+      else if (roles.some((r) => !(GRANTABLE_ROLES as readonly string[]).includes(r))) {
         fieldErrors.push({ field: 'roleCodes', code: 'NOT_GRANTABLE' });
       }
       if (fieldErrors.length) throw new ApiError(400, 'ADMIN_INVALID', '입력값을 확인해 주세요.', { fieldErrors });

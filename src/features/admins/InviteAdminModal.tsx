@@ -12,7 +12,8 @@ import { useInviteAdmin } from './queries';
 
 const schema = z.object({
   email: z.string().refine((v) => EMAIL_PATTERN.test(normalizeEmail(v)), '이메일 형식을 확인해 주세요.'),
-  roleCodes: z.array(z.enum(GRANTABLE_ROLES)),
+  // 역할 없이 초대할 수 없다(400 ADMIN_INVALID).
+  roleCodes: z.array(z.enum(GRANTABLE_ROLES)).min(1, '역할을 하나 이상 골라 주세요.'),
 });
 type Values = z.infer<typeof schema>;
 
@@ -29,7 +30,6 @@ export function InviteAdminModal({
     resolver: zodResolver(schema),
     defaultValues: { email: '', roleCodes: ['SUPERADMIN'] },
   });
-  const noRole = form.watch('roleCodes').length === 0;
 
   const submit = form.handleSubmit((values) =>
     invite.mutate(
@@ -52,7 +52,9 @@ export function InviteAdminModal({
               code === 'DUPLICATE'
                 ? '이미 등록된 관리자 이메일입니다.'
                 : field === 'roleCodes'
-                  ? '부여할 수 없는 역할입니다.'
+                  ? code === 'REQUIRED'
+                    ? '역할을 하나 이상 골라 주세요.'
+                    : '부여할 수 없는 역할입니다.'
                   : '이메일 형식을 확인해 주세요.',
           }),
       },
@@ -102,11 +104,6 @@ export function InviteAdminModal({
               />
             )}
           />
-          {noRole && (
-            <Text size="xs" c="amber.6">
-              역할 없이 초대하면 로그인해도 사용할 수 있는 기능이 없습니다.
-            </Text>
-          )}
           <Alert color="brand" icon={<IconInfoCircle />} p="xs">
             <Text size="xs">
               관리자 화면은 IAP 뒤에 있습니다. 초대한 사람의 Google 계정을 IAP 허용 목록에도 추가해야 합니다.
