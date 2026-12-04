@@ -130,6 +130,7 @@ export function canLinkReport(
   return target.targetType === 'profile' && report.ownerProfileIdAtReport === target.targetId;
 }
 
+/** 화면에 보여줄 짧은 ID. UUID의 뒤 8자리(가장 구분되는 부분)를 쓴다. */
 export function shortId(id: string): string {
-  return id.length > 8 ? id.slice(0, 8) : id;
+  return id.length > 8 ? id.slice(-8) : id;
 }
