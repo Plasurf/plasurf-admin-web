@@ -40,6 +40,24 @@ pnpm build
 
 장소·분류 mock 데이터는 회원 웹(plasurf-web)의 mock 카탈로그와 맞췄다. 카테고리 코드·아이콘(`cafe`/coffee 등 6개)과 성수동 가상 장소 14곳이 같고, 관리 화면의 경계 사례로 4곳(지번주소만·주소 없음·행정구역 미확인·최근 개업)을 더했다.
 
+## 디자인 기준
+
+색·글자·모서리·로고 기준은 [docs/design-system.md](docs/design-system.md)에 있다. 회원 웹과 같이 흑백 바탕에 파란 강조색(`#2A64E0`) 하나를 쓰고, 상태 색은 빨강·초록·호박색으로 제한한다.
+
+## 브랜드 에셋
+
+로고와 아이콘은 상위 작업 공간 `assets/`의 원본을 복사했다. 화면에는 회원 웹과 같은 mono 로고(원본에서 색만 바꿈, plasurf-web `public/brand`에서 복사)를 쓰고, 컬러 원본도 함께 둔다.
+
+| 파일 | 원본 | 쓰는 곳 |
+|---|---|---|
+| `public/brand/logo-mono.svg` | plasurf-web `public/brand/logo-mono.svg` | 상단 헤더, 로그인·비밀번호 설정 화면 |
+| `public/brand/symbol-mono.svg` | plasurf-web `public/brand/symbol-mono.svg` | 앱 시작 로딩 화면 |
+| `public/brand/logo.svg`, `symbol.svg` | `assets/logos/primary/logo-primary.svg`, `assets/logos/symbol/logo-symbol.svg` | 컬러 원본 보관 |
+| `public/fonts/PretendardVariable.woff2`, `OFL.txt` | plasurf-web `public/fonts` (Pretendard 1.3.9, SIL OFL 1.1) | 화면 글꼴 |
+| `public/favicon.svg`, `favicon.ico` | `assets/icons/color/` | 브라우저 탭 |
+| `public/apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | `assets/icons/color/` | 홈 화면 추가 아이콘 |
+
+
 ## 구조
 
 ```
