@@ -13,7 +13,14 @@ export function needsReissue(account: AdminAccountSummary): boolean {
   );
 }
 
-export function AdminStatusBadge({ account }: { account: AdminAccountSummary }) {
+/** showDelivery: 목록에서는 실패·확인 불가 발송 상태도 함께 보여준다. 상세는 초대 링크 영역에서 따로 보여준다. */
+export function AdminStatusBadge({
+  account,
+  showDelivery = true,
+}: {
+  account: AdminAccountSummary;
+  showDelivery?: boolean;
+}) {
   if (account.status === 'active') {
     return (
       <Badge color="teal" variant="light">
@@ -31,6 +38,7 @@ export function AdminStatusBadge({ account }: { account: AdminAccountSummary }) 
           재발급 필요
         </Badge>
       ) : (
+        showDelivery &&
         account.invitationDelivery &&
         account.invitationDelivery.status !== 'accepted' && <DeliveryBadge delivery={account.invitationDelivery} />
       )}

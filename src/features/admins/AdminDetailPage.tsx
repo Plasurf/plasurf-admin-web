@@ -96,7 +96,7 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
         <Section title="계정">
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
             <Field label="상태">
-              <AdminStatusBadge account={account} />
+              <AdminStatusBadge account={account} showDelivery={false} />
             </Field>
             <Field label="등록">{formatDateTime(account.createdAt)}</Field>
             <Field label="활성화">
