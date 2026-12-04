@@ -136,6 +136,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 | 좌표 입력 | 숫자 입력 + "위도, 경도" 붙여넣기. 카카오 키가 있으면 지도를 눌러 고른다(소수점 6자리). |
 | 행정구역 | 읽기 전용. 좌표가 바뀌면 "저장 시 다시 조회" 안내. 조회에 실패해도 저장하고, 저장 후 미확인이면 알림을 띄운다. |
 | 이탈 확인 | 저장하지 않은 변경이 있으면 화면 이동 전에 확인 모달, 새로고침·탭 닫기에는 브라우저 확인. |
+| 동시 수정 충돌 | 수정은 편집을 시작한 `version`을 `expectedVersion`으로 보낸다. `409 PLACE_VERSION_CONFLICT`가 오면 입력은 그대로 두고 최신 장소를 다시 읽어 비교 패널을 띄운다. 함께 저장되는 묶음(이름, 좌표, 주소 각각, 카테고리+대표, 레이블, 영업 상태+확인 정보, 개업일+출처, 사진) 단위로 다른 관리자만 바꾼 항목은 최신 값, 나만 바꾼 항목은 내 값, 둘 다 바꾼 항목은 하나씩 골라 반영한 뒤 최신 버전으로 다시 저장한다. "내 변경 버리고 최신 정보로"도 고를 수 있다. Mock 패널의 "다른 관리자가 이 장소를 수정"으로 재현한다. |
 | 공용 장소 사진 | 장소당 최대 5장, **첫 번째가 대표**. 고르면 업로드 주소 발급 → 전송 → 처리 상태 조회(0.8초 간격, 최대 약 48초) 순으로 진행하고 ready면 "새 사진"으로 넣는다. 새 사진에만 출처(선택)를 입력한다. 순서는 화살표나 끌어다 놓기. 형식·크기는 화면에서 먼저 거르고, 올리거나 변환 중이면 저장을 막는다. |
 | 사진 mock | 변환은 0.9초 뒤 끝나며 긴 변 800px JPEG data URL로 저장한다(localStorage 용량 때문). Chrome은 HEIC를 해독하지 못해 mock에서는 변환 실패로 나온다. 미첨부 업로드는 24시간 뒤 `deleting`으로 보이지만 실제 정리는 흉내 내지 않는다. |
 
@@ -181,6 +182,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **초대 메일 발송 상태**: 초대는 `201 AdminAccountSummary`, 재발급은 `202 { invitationDelivery }`. `invitationDelivery.status`(`pending`·`accepted`·`failed`·`unknown`)와 갱신 시각을 보여주고, `pending` 동안 목록·상세를 1.5초마다 다시 읽는다. `accepted`는 발송 서비스가 접수했다는 뜻이다.
 - **공통 오류 `details`**: `ApiError.details`로 오류별 부가 값을 받는다.
 - **관리자 계정 상세**: `GET /admins/{adminId}` → `AdminAccountDetail`(`activatedAt`, `invitationIssuedBy { id, email }`).
+- **장소 편집 버전**: `AdminPlace.version`·`updatedAt`, `PATCH /places/{placeId}`의 필수 `expectedVersion`, 다르면 `409 PLACE_VERSION_CONFLICT`(아무것도 바꾸지 않음).
 - **링크 사전 확인**: `POST /auth/link-validations { purpose, token }` → `200 { expiresAt, email? }`, 쓸 수 없으면 `404 LINK_INVALID`. 링크를 소비하지 않고 발급자의 현재 초대 권한까지 확인한다.
 
 ### 확정이 필요해 mock 동작을 유지함
@@ -199,7 +201,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **관리자 계정**: 목록의 초대 링크 발급·만료 시각(`invitation`), 역할 없이 초대할 수 있는지.
 - **역할 이력** (제안 `GET /admins/{adminId}/role-assignments`): `admin_role_assignments`와 같은 구조(`roleCode`, `grantedAt`, `grantedBy`, `revokedAt`, `revokedBy`), 최근 부여 순, 계정의 전체 이력. decisions.md의 "역할 이력 표시"(제공 여부·조회 범위) 결정에 쓴다.
 - **분류 사용 수**: 저장 전 영향 범위를 보여주는 `placeCount`·`primaryPlaceCount`(mock만 제공. 없으면 서버 409로만 안내된다).
-- **장소 목록·수정**: 관리 목록의 `lotAddress`·`region`·대표 `photo`, 동시 수정 방지 버전 확인, 영업 상태가 실제로 바뀔 때 확인 출처·시각 검증 기준. 버전 충돌 시에는 입력 내용을 보존하고 최신 장소 정보를 다시 보여주는 흐름을 제안한다.
+- **장소 목록·수정**: 관리 목록의 `lotAddress`·`region`·대표 `photo`, 영업 상태가 실제로 바뀔 때 확인 출처·시각 검증 기준.
 - **카테고리 목록 페이지**: 확정 계약대로 `nextCursor`를 따라 모든 페이지를 이어 받아 선택 목록을 만든다.
 
 임시 오류 코드는 [errors.ts](src/clients/errors.ts)에 확정/임시를 함께 정리했다.
