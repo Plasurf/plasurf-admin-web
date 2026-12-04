@@ -101,7 +101,10 @@ function TargetDetail({ target }: { target: ReportTargetDetail }) {
           </SimpleGrid>
         </Section>
 
-        <Section title={`연결된 신고 (${reports.data?.length ?? 0})`} description="누르면 신고 내용을 봅니다.">
+        <Section
+          title={reports.data ? `연결된 신고 (${reports.data.length})` : '연결된 신고'}
+          description="누르면 신고 내용을 봅니다."
+        >
           {reports.isPending ? (
             <SectionLoader />
           ) : reports.isError ? (
@@ -116,7 +119,11 @@ function TargetDetail({ target }: { target: ReportTargetDetail }) {
 
         {target.targetType === 'profile' && (
           <Section
-            title={`이 프로필이 작성한 콘텐츠의 신고 (${contentReports.length})`}
+            title={
+              ownedReports.data
+                ? `이 프로필이 작성한 콘텐츠의 신고 (${contentReports.length})`
+                : '이 프로필이 작성한 콘텐츠의 신고'
+            }
             description="프로필 조치의 근거로 함께 연결할 수 있습니다."
           >
             {ownedReports.isPending ? (
