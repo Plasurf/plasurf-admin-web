@@ -353,3 +353,29 @@ describe('mock 장소 편집 버전 (PATCH expectedVersion)', () => {
     expect(latest.place.name).toBe('새 카페 (본점)');
   });
 });
+
+describe('mock 장소 소개', () => {
+  it('등록에서 생략하면 null, 정규화해 저장하고 수정에서 생략하면 유지한다', async () => {
+    const backend = await signedIn();
+    expect((await backend.places.create(NEW_PLACE)).place.description).toBeNull();
+    const { place } = await backend.places.create({ ...NEW_PLACE, description: '  조용한 작업 카페  ' });
+    expect(place.description).toBe('조용한 작업 카페');
+    const kept = await patch(backend, place.id, { name: '이름만 바꿈' });
+    expect(kept.place.description).toBe('조용한 작업 카페');
+  });
+
+  it('빈 문자열이나 null은 소개를 비우고, 소개가 바뀌면 편집 버전이 오른다', async () => {
+    const backend = await signedIn();
+    const { place, version } = await backend.places.create({ ...NEW_PLACE, description: '소개' });
+    const changed = await patch(backend, place.id, { description: '새 소개' });
+    expect(Number(changed.version)).toBeGreaterThan(Number(version));
+    expect((await patch(backend, place.id, { description: '   ' })).place.description).toBeNull();
+  });
+
+  it('500자를 넘으면 400 PLACE_INVALID와 description TOO_LONG', async () => {
+    const backend = await signedIn();
+    const error = await failure(backend.places.create({ ...NEW_PLACE, description: '가'.repeat(501) }));
+    expect([error.status, error.code]).toEqual([400, 'PLACE_INVALID']);
+    expect(error.fieldErrors).toContainEqual({ field: 'description', code: 'TOO_LONG' });
+  });
+});

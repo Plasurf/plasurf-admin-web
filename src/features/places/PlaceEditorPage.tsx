@@ -15,6 +15,7 @@ import {
   Stack,
   Text,
   TextInput,
+  Textarea,
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
@@ -36,7 +37,7 @@ import {
   type BusinessStatus,
   type PlaceRegion,
 } from '../../domain/place';
-import { LOCATION_DETAIL_MAX_LENGTH, todayInKorea } from '../../domain/placeRules';
+import { LOCATION_DETAIL_MAX_LENGTH, PLACE_DESCRIPTION_MAX_LENGTH, todayInKorea } from '../../domain/placeRules';
 import { textLength } from '../../domain/text';
 import { useCategories, useLabels } from '../taxonomy/queries';
 import { BusinessStatusBadge } from './BusinessStatusBadge';
@@ -288,6 +289,16 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
 
           <Section title="기본 정보">
             <TextInput label="장소 이름" withAsterisk {...register('name')} error={formState.errors.name?.message} />
+            <Textarea
+              label="장소 소개"
+              placeholder="장소의 분위기나 특징을 일반 텍스트로 적습니다."
+              description={`회원·비회원의 장소 상세에 표시됩니다. 비우고 저장하면 소개가 사라집니다. (${textLength(values.description)}/${PLACE_DESCRIPTION_MAX_LENGTH}자)`}
+              autosize
+              minRows={3}
+              maxRows={8}
+              {...register('description')}
+              error={formState.errors.description?.message}
+            />
           </Section>
 
           <Section

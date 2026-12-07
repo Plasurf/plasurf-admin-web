@@ -11,6 +11,7 @@ const original: AdminPlace = {
     roadAddress: '서울 성동구 연무장5길 12',
     lotAddress: null,
     locationDetail: null,
+    description: null,
     position: { latitude: 37.5454, longitude: 127.0553 },
     region: null,
     primaryCategory: { code: 'restaurant', name: '음식점', iconCode: 'utensils' },
@@ -167,5 +168,28 @@ describe('좌표 붙여넣기', () => {
     ['서울', null],
   ])('%s', (text, expected) => {
     expect(parseCoordinatePair(text)).toEqual(expected);
+  });
+});
+
+describe('장소 소개', () => {
+  const withDescription: AdminPlace = { ...original, place: { ...original.place, description: '창가 자리가 좋은 곳' } };
+
+  it('앞뒤 공백을 없애고 NFC로 정규화해 보낸다', () => {
+    const values = { ...toFormValues(original), description: '  카페가  ' };
+    expect(toPlaceWrite(values, original)).toEqual({ description: '카페가' });
+  });
+
+  it('비우면 null로 지우고, 그대로면 보내지 않는다', () => {
+    expect(toPlaceWrite({ ...toFormValues(withDescription), description: '  \n ' }, withDescription)).toEqual({
+      description: null,
+    });
+    expect(toPlaceWrite(toFormValues(withDescription), withDescription)).toEqual({});
+  });
+
+  it('줄바꿈은 그대로 두고 500자를 넘으면 막는다', () => {
+    expect(issues({ ...toFormValues(original), description: `${'가'.repeat(250)}\n${'나'.repeat(249)}` })).toEqual([]);
+    expect(issues({ ...toFormValues(original), description: '가'.repeat(501) })).toEqual([
+      expect.stringMatching(/^description:소개는 500자 이하/),
+    ]);
   });
 });

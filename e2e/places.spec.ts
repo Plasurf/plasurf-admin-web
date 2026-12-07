@@ -36,3 +36,25 @@ test('목록 주소는 도로명 → 지번 → 지역명 순으로 표시한다
   await expect(page.getByRole('row').filter({ hasText: '북촌 한옥 찻집' })).toContainText('서울 종로구 삼청동 35-1');
   await expect(page.getByRole('row').filter({ hasText: '망원 한강 쉼터' })).toContainText('서울특별시 마포구');
 });
+
+test('장소 소개: 500자를 넘으면 막고, 고쳐 저장하거나 비워 지운다', async ({ page }) => {
+  await login(page, '/places/10000000-0000-4000-8000-000000000015'); // 북촌 한옥 찻집
+  const description = page.getByLabel('장소 소개');
+  await expect(description).toHaveValue(/오래된 한옥을 고친 찻집/);
+
+  await description.fill('가'.repeat(501));
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.getByText('소개는 500자 이하로 줄여 주세요.')).toBeVisible();
+
+  await description.fill('마당이 보이는 찻집\n계절 차를 냅니다.');
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.getByText('저장했습니다.')).toBeVisible();
+  await page.reload();
+  await expect(description).toHaveValue('마당이 보이는 찻집\n계절 차를 냅니다.');
+
+  await description.fill('   ');
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.getByText('저장했습니다.')).toBeVisible();
+  await page.reload();
+  await expect(description).toHaveValue('');
+});

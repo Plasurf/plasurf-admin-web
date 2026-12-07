@@ -9,6 +9,7 @@ import {
 } from '../../domain/place';
 import {
   LOCATION_DETAIL_MAX_LENGTH,
+  PLACE_DESCRIPTION_MAX_LENGTH,
   businessVerificationProblem,
   isValidLatitude,
   isValidLongitude,
@@ -25,6 +26,7 @@ export interface PlaceFormValues {
   roadAddress: string;
   lotAddress: string;
   locationDetail: string;
+  description: string;
   categoryCodes: string[];
   primaryCategoryCode: string | null;
   labelCodes: string[];
@@ -62,6 +64,7 @@ export function toFormValues(original: AdminPlace | null): PlaceFormValues {
       roadAddress: '',
       lotAddress: '',
       locationDetail: '',
+      description: '',
       categoryCodes: [],
       primaryCategoryCode: null,
       labelCodes: [],
@@ -81,6 +84,7 @@ export function toFormValues(original: AdminPlace | null): PlaceFormValues {
     roadAddress: place.roadAddress ?? '',
     lotAddress: place.lotAddress ?? '',
     locationDetail: place.locationDetail ?? '',
+    description: place.description ?? '',
     categoryCodes: place.categories.map((c) => c.code),
     primaryCategoryCode: place.primaryCategory.code,
     labelCodes: place.labels.map((l) => l.code),
@@ -144,6 +148,7 @@ export function makePlaceSchema(original: AdminPlace | null, now: () => number =
       roadAddress: z.string(),
       lotAddress: z.string(),
       locationDetail: z.string(),
+      description: z.string(),
       categoryCodes: z.array(z.string()),
       primaryCategoryCode: z.string().nullable(),
       labelCodes: z.array(z.string()),
@@ -169,6 +174,9 @@ export function makePlaceSchema(original: AdminPlace | null, now: () => number =
 
       if (textLength(values.locationDetail) > LOCATION_DETAIL_MAX_LENGTH) {
         issue('locationDetail', `상세 위치는 ${LOCATION_DETAIL_MAX_LENGTH}자 이하로 입력해 주세요.`);
+      }
+      if (textLength(values.description) > PLACE_DESCRIPTION_MAX_LENGTH) {
+        issue('description', `소개는 ${PLACE_DESCRIPTION_MAX_LENGTH}자 이하로 줄여 주세요.`);
       }
 
       if (values.categoryCodes.length === 0) issue('categoryCodes', '카테고리를 하나 이상 골라 주세요.');
@@ -223,6 +231,7 @@ export function toPlaceWrite(values: PlaceFormValues, original: AdminPlace | nul
     roadAddress: normalizeOptionalText(values.roadAddress),
     lotAddress: normalizeOptionalText(values.lotAddress),
     locationDetail: normalizeOptionalText(values.locationDetail),
+    description: normalizeOptionalText(values.description),
   };
 
   if (!original) {
@@ -261,6 +270,7 @@ export function toPlaceWrite(values: PlaceFormValues, original: AdminPlace | nul
   if (text.roadAddress !== place.roadAddress) write.roadAddress = text.roadAddress;
   if (text.lotAddress !== place.lotAddress) write.lotAddress = text.lotAddress;
   if (text.locationDetail !== place.locationDetail) write.locationDetail = text.locationDetail;
+  if (text.description !== place.description) write.description = text.description;
   if (business.businessStatus !== place.businessStatus || verificationChanged(values, original))
     Object.assign(write, business);
   if (opening.openedOn !== original.openedOn || opening.openingSource !== original.openingSource)
@@ -286,7 +296,10 @@ export function placeErrorMessage(field: string, code: string): string {
   if (code === 'INACTIVE') return '사용 중지된 분류는 새로 붙일 수 없습니다.';
   if (code === 'UNKNOWN_CODE') return '없는 분류입니다.';
   if (code === 'NOT_SELECTED') return '고른 카테고리 중 대표를 하나 정해 주세요.';
-  if (code === 'TOO_LONG') return `${LOCATION_DETAIL_MAX_LENGTH}자 이하로 입력해 주세요.`;
+  if (code === 'TOO_LONG') {
+    const max = field === 'description' ? PLACE_DESCRIPTION_MAX_LENGTH : LOCATION_DETAIL_MAX_LENGTH;
+    return `${max}자 이하로 입력해 주세요.`;
+  }
   if (code === 'OUT_OF_RANGE') return '좌표 범위를 확인해 주세요.';
   if (code === 'REQUIRED') return field === 'position' ? '좌표를 입력해 주세요.' : '입력해 주세요.';
   return '입력값을 확인해 주세요.';

@@ -13,6 +13,7 @@ import {
 } from '../../domain/place';
 import {
   LOCATION_DETAIL_MAX_LENGTH,
+  PLACE_DESCRIPTION_MAX_LENGTH,
   businessVerificationProblem,
   isValidLatitude,
   isValidLongitude,
@@ -74,6 +75,7 @@ function toAdminPlace(record: MockPlaceRecord, state: MockState): AdminPlace {
       roadAddress: record.roadAddress,
       lotAddress: record.lotAddress,
       locationDetail: record.locationDetail,
+      description: record.description ?? null,
       position: { latitude: record.latitude, longitude: record.longitude },
       region: record.region,
       primaryCategory: categoryRef(state, record.primaryCategoryCode),
@@ -113,6 +115,7 @@ function applyWrite(base: Draft, write: PlaceWrite): Draft {
   if (write.roadAddress !== undefined) next.roadAddress = normalizeOptionalText(write.roadAddress);
   if (write.lotAddress !== undefined) next.lotAddress = normalizeOptionalText(write.lotAddress);
   if (write.locationDetail !== undefined) next.locationDetail = normalizeOptionalText(write.locationDetail);
+  if (write.description !== undefined) next.description = normalizeOptionalText(write.description);
   if (write.businessStatus !== undefined) next.businessStatus = write.businessStatus;
   if (write.businessStatusSource !== undefined)
     next.businessStatusSource = normalizeOptionalText(write.businessStatusSource);
@@ -153,6 +156,7 @@ function validate(
   if (next.locationDetail && textLength(next.locationDetail) > LOCATION_DETAIL_MAX_LENGTH) {
     push('locationDetail', 'TOO_LONG');
   }
+  if (next.description && textLength(next.description) > PLACE_DESCRIPTION_MAX_LENGTH) push('description', 'TOO_LONG');
 
   const business = businessVerificationProblem({
     status: next.businessStatus,
@@ -298,6 +302,7 @@ export function createPlacesApi(store: MockStore, processImage: ImageProcessor, 
         roadAddress: null,
         lotAddress: null,
         locationDetail: null,
+        description: null,
         categoryCodes: [],
         primaryCategoryCode: '',
         labelCodes: [],

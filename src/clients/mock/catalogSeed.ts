@@ -162,6 +162,7 @@ export function seedPlaces(now: number): MockPlaceRecord[] {
     {
       n: 15,
       name: '북촌 한옥 찻집',
+      description: '오래된 한옥을 고친 찻집입니다. 마당이 보이는 창가 자리에서 계절 차와 다과를 냅니다.',
       lotAddress: '서울 종로구 삼청동 35-1',
       locationDetail: '골목 안쪽 파란 대문',
       latitude: 37.5852,
@@ -191,6 +192,7 @@ export function seedPlaces(now: number): MockPlaceRecord[] {
     {
       n: 18,
       name: '신사 와인 셀러',
+      description: '내추럴 와인을 중심으로 고른 지하 셀러입니다.\n잔으로 주문할 수 있는 와인이 매주 바뀝니다.',
       roadAddress: '서울 강남구 압구정로10길 5',
       locationDetail: '지하 1층',
       latitude: 37.5243,
@@ -205,6 +207,7 @@ export function seedPlaces(now: number): MockPlaceRecord[] {
     roadAddress: null,
     lotAddress: null,
     locationDetail: null,
+    description: null,
     region: mockReverseGeocode({ latitude: seed.latitude, longitude: seed.longitude }),
     primaryCategoryCode: seed.categoryCodes[0]!,
     labelCodes: [],

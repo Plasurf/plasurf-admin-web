@@ -80,6 +80,8 @@ export interface PlaceInfo {
   roadAddress: string | null;
   lotAddress: string | null;
   locationDetail: string | null;
+  /** 관리자가 작성한 장소 상세 소개(일반 텍스트, 최대 500자). 없으면 null */
+  description: string | null;
   position: GeoPosition;
   region: PlaceRegion | null;
   primaryCategory: CategoryRef;
@@ -110,6 +112,8 @@ export interface PlaceWrite {
   roadAddress?: string | null;
   lotAddress?: string | null;
   locationDetail?: string | null;
+  /** 생략하면 유지(등록은 비움), null이나 빈 문자열은 소개를 비운다 */
+  description?: string | null;
   labelCodes?: string[];
   businessStatus?: BusinessStatus;
   businessStatusSource?: string | null;

@@ -95,6 +95,8 @@ export interface MockPlaceRecord {
   roadAddress: string | null;
   lotAddress: string | null;
   locationDetail: string | null;
+  /** 장소 소개. 기능 추가 전에 저장된 장소에는 없을 수 있다. */
+  description?: string | null;
   latitude: number;
   longitude: number;
   region: PlaceRegion | null;

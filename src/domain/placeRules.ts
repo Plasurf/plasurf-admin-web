@@ -3,6 +3,8 @@ import type { BusinessStatus } from './place';
 /** 화면 검증과 mock 서버 검증이 함께 쓰는 장소 규칙 */
 
 export const LOCATION_DETAIL_MAX_LENGTH = 100;
+/** 장소 소개: 앞뒤 공백 제거·NFC 정규화 후 최대 500 코드 포인트 (design/api/admin.md#장소-등록수정-입력과-응답) */
+export const PLACE_DESCRIPTION_MAX_LENGTH = 500;
 
 export function isValidLatitude(value: number): boolean {
   return Number.isFinite(value) && value >= -90 && value <= 90;

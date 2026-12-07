@@ -15,6 +15,7 @@ export type ConflictGroupKey =
   | 'roadAddress'
   | 'lotAddress'
   | 'locationDetail'
+  | 'description'
   | 'categories'
   | 'labels'
   | 'business'
@@ -30,6 +31,7 @@ export const CONFLICT_GROUPS: { key: ConflictGroupKey; label: string; fields: Fi
   { key: 'roadAddress', label: '도로명주소', fields: ['roadAddress'] },
   { key: 'lotAddress', label: '지번주소', fields: ['lotAddress'] },
   { key: 'locationDetail', label: '상세 위치', fields: ['locationDetail'] },
+  { key: 'description', label: '장소 소개', fields: ['description'] },
   { key: 'categories', label: '카테고리', fields: ['categoryCodes', 'primaryCategoryCode'] },
   { key: 'labels', label: '레이블', fields: ['labelCodes'] },
   {
@@ -52,6 +54,7 @@ function groupValue(values: PlaceFormValues, key: ConflictGroupKey): string {
     case 'roadAddress':
     case 'lotAddress':
     case 'locationDetail':
+    case 'description':
       return text(values[key]);
     case 'categories':
       return `${[...values.categoryCodes].sort().join(',')}|${values.primaryCategoryCode ?? ''}`;
@@ -134,6 +137,7 @@ export function describeGroup(
     case 'roadAddress':
     case 'lotAddress':
     case 'locationDetail':
+    case 'description':
       return or(values[key]);
     case 'categories':
       return values.categoryCodes.length

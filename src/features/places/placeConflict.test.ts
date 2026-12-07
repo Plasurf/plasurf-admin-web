@@ -10,6 +10,7 @@ const original: AdminPlace = {
     roadAddress: '서울 성동구 연무장길 32',
     lotAddress: null,
     locationDetail: null,
+    description: null,
     position: { latitude: 37.5432, longitude: 127.0527 },
     region: null,
     primaryCategory: { code: 'cafe', name: '카페', iconCode: 'coffee' },
