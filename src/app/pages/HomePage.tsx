@@ -17,6 +17,7 @@ import {
 import { IconAlertCircle, IconChevronRight } from '@tabler/icons-react';
 import { formatDateTime } from '../../components/format';
 import { hasPermission } from '../../domain/permissions';
+import { previewState, previewTitle } from '../../features/moderation/targetTitle';
 import { useCurrentSession } from '../../features/auth/session';
 import { AdminStatusBadge, needsReissue } from '../../features/admins/AdminStatus';
 import { useAdminAccounts } from '../../features/admins/queries';
@@ -204,11 +205,15 @@ function RecentReportTargets() {
         </Text>
       ) : (
         recent.data.map((target) => (
-          <Row key={`${target.targetType}:${target.targetId}`} to={targetPath(target.targetType, target.targetId)}>
+          <Row
+            key={`${target.targetType}:${target.targetId}`}
+            to={targetPath(target.targetType, target.targetId)}
+            state={previewState(target.targetPreview)}
+          >
             <Group gap={6} wrap="nowrap" miw={0}>
               <TargetTypeBadge type={target.targetType} />
               <Text size="sm" truncate>
-                {target.preview.title}
+                {previewTitle(target.targetType, target.targetId, target.targetPreview)}
               </Text>
             </Group>
             <Group gap="xs" wrap="nowrap">
@@ -248,9 +253,9 @@ function Panel({
   );
 }
 
-function Row({ to, children }: { to: string; children: ReactNode }) {
+function Row({ to, state, children }: { to: string; state?: unknown; children: ReactNode }) {
   return (
-    <UnstyledButton component={Link} to={to} px="xs" py={6} style={{ borderRadius: 6 }}>
+    <UnstyledButton component={Link} to={to} state={state} px="xs" py={6} style={{ borderRadius: 6 }}>
       <Group wrap="nowrap" gap="sm">
         <Group justify="space-between" wrap="nowrap" gap="sm" style={{ flex: 1, minWidth: 0 }}>
           {children}

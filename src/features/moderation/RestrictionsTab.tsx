@@ -3,18 +3,16 @@ import { Link, useNavigate } from 'react-router';
 import { Center, Group, SegmentedControl, Stack, Table, Text } from '@mantine/core';
 import { QueryError, SectionLoader } from '../../components/QueryStates';
 import { formatDateTime } from '../../components/format';
-import { REPORT_TARGET_LABELS, REPORT_TARGET_TYPES, shortId, type ReportTargetType } from '../../domain/moderation';
+import { REPORT_TARGET_LABELS, REPORT_TARGET_TYPES, type ReportTargetType } from '../../domain/moderation';
 import { TargetTypeBadge, targetPath } from './parts';
-import { useActiveRestrictions, useRestrictedTargets } from './queries';
+import { useActiveRestrictions } from './queries';
+import { TargetTitle, previewState } from './targetTitle';
 
 /** 적용 중인 제한(GET /moderation-actions?activeOnly=true). 회원의 재검토 요청이 없으므로 운영자가 여기서 검토한다. */
 export function RestrictionsTab() {
   const navigate = useNavigate();
   const [type, setType] = useState<ReportTargetType | 'all'>('all');
   const restrictions = useActiveRestrictions(type === 'all' ? undefined : type);
-  // 조치 응답에는 대상 미리보기가 없어 대상별 신고 목록(제안 API)과 이어 붙인다.
-  const targets = useRestrictedTargets();
-  const previewOf = (actionId: string) => targets.data?.find((t) => t.activeRestrictionId === actionId)?.preview;
 
   return (
     <Stack gap="md">
@@ -49,12 +47,12 @@ export function RestrictionsTab() {
             </Table.Thead>
             <Table.Tbody>
               {restrictions.data.map((action) => {
-                const preview = previewOf(action.id);
+                const state = action.targetPreview !== undefined ? previewState(action.targetPreview) : undefined;
                 return (
                   <Table.Tr
                     key={action.id}
                     style={{ cursor: 'pointer' }}
-                    onClick={() => navigate(targetPath(action.targetType, action.targetId))}
+                    onClick={() => navigate(targetPath(action.targetType, action.targetId), { state })}
                   >
                     <Table.Td>
                       <Group gap={6} wrap="nowrap">
@@ -62,11 +60,12 @@ export function RestrictionsTab() {
                         <Text
                           component={Link}
                           to={targetPath(action.targetType, action.targetId)}
+                          state={state}
                           size="sm"
                           fw={500}
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {preview?.title ?? shortId(action.targetId)}
+                          <TargetTitle type={action.targetType} id={action.targetId} preview={action.targetPreview} />
                         </Text>
                       </Group>
                     </Table.Td>

@@ -61,3 +61,20 @@ test('프로필 대상 화면에 그 프로필이 쓴 콘텐츠의 신고가 함
   await page.getByRole('link', { name: /@daily\.deal/ }).click();
   await expect(page.getByText(/이 프로필이 작성한 콘텐츠의 신고 \(3\)/)).toBeVisible();
 });
+
+test('대상 화면을 주소로 바로 열면 제목은 가장 최근 신고 당시 내용 기준이고, 현재 상태·작성자는 보이지 않는다', async ({
+  page,
+}) => {
+  await login(page, '/reports/targets/profile/30000000-0000-4000-8000-000000000006'); // daily.deal
+  await expect(page.getByRole('heading', { name: /@daily\.deal/ })).toBeVisible();
+  await expect(page.getByText('제목은 가장 최근 신고 당시 내용 기준입니다.')).toBeVisible();
+  await expect(page.getByText('적용 중', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/현재 버전|게시 중 · v/)).toHaveCount(0);
+});
+
+test('목록에서 들어가면 조회 시점의 미리보기로 제목을 보여준다', async ({ page }) => {
+  await login(page, '/reports');
+  await page.getByRole('link', { name: '@daily.deal · 오늘의특가' }).click();
+  await expect(page.getByRole('heading', { name: /@daily\.deal · 오늘의특가/ })).toBeVisible();
+  await expect(page.getByText('제목은 가장 최근 신고 당시 내용 기준입니다.')).toHaveCount(0);
+});

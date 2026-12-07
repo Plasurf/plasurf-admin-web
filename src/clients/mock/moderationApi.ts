@@ -4,12 +4,12 @@ import {
   type AdminReportDetail,
   type AdminReportSummary,
   type CreateModerationActionInput,
+  type DashboardSummary,
   type ModerationAction,
   type ReportListParams,
   type ReportSnapshot,
   type ReportSummaryCounts,
-  type ReportTargetDetail,
-  type ReportTargetPreview,
+  type TargetPreview,
   type ReportTargetSummary,
   type ReportTargetType,
   type SnapshotContent,
@@ -88,22 +88,21 @@ function targetRecord(state: MockState, type: ReportTargetType, targetId: string
     : null;
 }
 
-function preview(state: MockState, snapshot: MockReportSnapshot): ReportTargetPreview {
-  const c = snapshot.content;
-  const placeName = (placeId: unknown) => state.places.find((p) => p.id === placeId)?.name ?? '알 수 없는 장소';
-  if (snapshot.targetType === 'profile') {
-    return {
-      title: `@${c.username ?? '(없음)'}${c.nickname ? ` · ${c.nickname}` : ''}`,
-      excerpt: (c.bio as string) ?? null,
-    };
+/** 조회 시점의 대상 미리보기. 원본이 삭제됐거나 구성할 수 없으면 null */
+function targetPreview(state: MockState, type: ReportTargetType, targetId: string): TargetPreview {
+  if (type === 'profile') {
+    const profile = state.members.find((m) => m.id === targetId);
+    return profile && !profile.deleted ? { username: profile.username, nickname: profile.nickname } : null;
   }
-  if (snapshot.targetType === 'post')
-    return { title: `${placeName(c.placeId)}의 게시글`, excerpt: (c.text as string) ?? null };
-  return {
-    title: `${placeName(c.placeId)} 리뷰${c.rating != null ? ` · ★${c.rating}` : ''}`,
-    excerpt: (c.text as string) ?? null,
-  };
+  const content = state.contents.find((c) => c.type === type && c.id === targetId);
+  const place = content && state.places.find((p) => p.id === content.placeId);
+  if (!content || content.deleted || !place) return null;
+  const placeRef = { id: place.id, name: place.name };
+  return type === 'post' ? { place: placeRef } : { place: placeRef, rating: content.rating };
 }
+
+/** 정렬 순서: post → profile → review (대상 유형 오름차순) */
+const TARGET_TYPE_ORDER: Record<ReportTargetType, number> = { post: 0, profile: 1, review: 2 };
 
 function targetSummaries(state: MockState): ReportTargetSummary[] {
   const groups = new Map<string, { type: ReportTargetType; id: string; reports: MockReport[] }>();
@@ -115,9 +114,6 @@ function targetSummaries(state: MockState): ReportTargetSummary[] {
     groups.set(key, group);
   }
   return [...groups.values()].map((group) => {
-    const latestSnapshot = state.snapshots
-      .filter((s) => s.targetType === group.type && s.targetId === group.id)
-      .sort((a, b) => b.version - a.version)[0]!;
     const accounts = new Set(
       group.reports.map(
         (r) => state.members.find((m) => m.id === r.reporterProfileId)?.accountId ?? r.reporterProfileId,
@@ -130,8 +126,7 @@ function targetSummaries(state: MockState): ReportTargetSummary[] {
     return {
       targetType: group.type,
       targetId: group.id,
-      ownerProfileId: group.reports[0]!.ownerProfileIdAtReport,
-      preview: preview(state, latestSnapshot),
+      targetPreview: targetPreview(state, group.type, group.id),
       reportCount: group.reports.length,
       uniqueReporterAccountCount: accounts.size,
       latestReportedAt: group.reports
@@ -158,28 +153,14 @@ export function createModerationApi(store: MockStore) {
       const items = targetSummaries(store.getState())
         .filter((t) => !params.targetType || t.targetType === params.targetType)
         .filter((t) => params.restricted === undefined || (t.activeRestrictionId !== null) === params.restricted)
-        .sort((a, b) => b.latestReportedAt.localeCompare(a.latestReportedAt));
+        // 최근 신고 시각 내림차순 → 대상 유형 오름차순 → 대상 ID 내림차순
+        .sort(
+          (a, b) =>
+            b.latestReportedAt.localeCompare(a.latestReportedAt) ||
+            TARGET_TYPE_ORDER[a.targetType] - TARGET_TYPE_ORDER[b.targetType] ||
+            b.targetId.localeCompare(a.targetId),
+        );
       return paginate(items, params);
-    },
-
-    async getTarget(targetType: ReportTargetType, targetId: string): Promise<ReportTargetDetail> {
-      await store.respond();
-      requirePermission(store, 'reports:read');
-      const state = store.getState();
-      const summary = targetSummaries(state).find((t) => t.targetType === targetType && t.targetId === targetId);
-      const record = targetRecord(state, targetType, targetId);
-      if (!summary || !record) throw notFound('신고 대상');
-      const owner = state.members.find((m) => m.id === record.ownerProfileId);
-      return {
-        ...summary,
-        current: { state: record.deleted ? 'deleted' : 'active', version: String(record.version) },
-        owner: {
-          profileId: record.ownerProfileId,
-          username: owner?.username ?? null,
-          nickname: owner?.nickname ?? null,
-          state: owner && !owner.deleted ? 'active' : 'deleted',
-        },
-      };
     },
 
     async listReports(params: ReportListParams & PageParams = {}) {
@@ -257,8 +238,26 @@ export function createModerationApi(store: MockStore) {
         .filter((a) => !params.targetId || a.targetId === params.targetId)
         .filter((a) => !params.activeOnly || (a.actionType === 'restrictVisibility' && !a.endedAt))
         .sort(byNewest)
-        .map((a) => toAction(state, a));
+        .map((a) => ({
+          ...toAction(state, a),
+          // activeOnly 조회에는 각 행에 대상 미리보기를 붙인다(근거 신고가 없는 제한 포함).
+          ...(params.activeOnly && { targetPreview: targetPreview(state, a.targetType, a.targetId) }),
+        }));
       return paginate(items, params, 50);
+    },
+
+    /** GET /dashboard/summary: 관리자 홈 운영 집계(SUPERADMIN) */
+    async getDashboardSummary(): Promise<DashboardSummary> {
+      await store.respond();
+      requirePermission(store, 'reports:read');
+      const state = store.getState();
+      return {
+        unrestrictedReportTargetCount: targetSummaries(state).filter((t) => !t.activeRestrictionId).length,
+        activeRestrictionCount: state.moderationActions.filter(
+          (a) => a.actionType === 'restrictVisibility' && !a.endedAt,
+        ).length,
+        temporarilyClosedPlaceCount: state.places.filter((p) => p.businessStatus === 'temporarilyClosed').length,
+      };
     },
 
     async createAction(input: CreateModerationActionInput): Promise<ModerationAction> {

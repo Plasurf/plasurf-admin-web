@@ -8,7 +8,8 @@ import { hasPermission } from '../../domain/permissions';
 import { shortId } from '../../domain/moderation';
 import { useCurrentSession } from '../auth/session';
 import { ActionHistory, Field, ReasonBadge, Section, SnapshotView, actionPath } from './parts';
-import { useReport, useReportTarget, useSnapshot, useTargetActions } from './queries';
+import { activeRestrictionOf, useReport, useReportCounts, useSnapshot, useTargetActions } from './queries';
+import { TargetTitle } from './targetTitle';
 import { RetentionLabel } from './Retention';
 import { TargetCard } from './TargetCard';
 import { Link } from 'react-router';
@@ -35,7 +36,7 @@ export function ReportDetailPage() {
 
 function ReportDetail({ report }: { report: NonNullable<ReturnType<typeof useReport>['data']> }) {
   const { admin } = useCurrentSession();
-  const target = useReportTarget(report.targetType, report.targetId);
+  const counts = useReportCounts(report.targetType, report.targetId);
   const snapshot = useSnapshot(report.snapshotId);
   const actions = useTargetActions(report.targetType, report.targetId);
   const linkedActions = (actions.data ?? []).filter((a) => report.actionIds.includes(a.id));
@@ -65,13 +66,15 @@ function ReportDetail({ report }: { report: NonNullable<ReturnType<typeof useRep
       />
       <Stack gap="lg">
         <Section title="신고 대상">
-          {target.isPending ? (
-            <SectionLoader />
-          ) : target.isError ? (
-            <QueryError error={target.error} onRetry={() => void target.refetch()} />
-          ) : (
-            <TargetCard target={target.data} reportedVersion={report.targetVersion} />
-          )}
+          {/* 대상 하나를 조회하는 API가 없어 제목은 이 신고의 증빙(신고 당시 내용)으로 만든다. */}
+          <TargetCard
+            targetType={report.targetType}
+            targetId={report.targetId}
+            title={<TargetTitle type={report.targetType} id={report.targetId} snapshot={snapshot.data} />}
+            note={`신고 당시 v${report.targetVersion} 기준`}
+            restricted={!!activeRestrictionOf(actions.data)}
+            counts={counts.data}
+          />
         </Section>
 
         <Section title="신고">

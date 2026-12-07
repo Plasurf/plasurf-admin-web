@@ -57,6 +57,9 @@ export function createMockClients(backend: MockBackend): AdminClients {
       grantRole: (adminId, roleCode) => adminAccounts.grantRole(adminId, roleCode),
       revokeRole: (adminId, roleCode) => adminAccounts.revokeRole(adminId, roleCode),
     },
+    dashboard: {
+      getSummary: () => moderation.getDashboardSummary(),
+    },
     places: {
       search: (params) => places.search(params),
       get: (placeId) => places.get(placeId),
@@ -72,7 +75,6 @@ export function createMockClients(backend: MockBackend): AdminClients {
     },
     moderation: {
       listTargets: (params) => moderation.listTargets(params),
-      getTarget: (type, id) => moderation.getTarget(type, id),
       listReports: (params) => moderation.listReports(params),
       getReport: (reportId) => moderation.getReport(reportId),
       getReportCounts: (type, id) => moderation.getReportCounts(type, id),

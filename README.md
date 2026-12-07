@@ -92,7 +92,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 | places | 사진 업로드(처리 대기 → 새 사진, 출처, 저장 후 유지, GIF 거절), 대표 카테고리 필터 |
 | taxonomy | 대표로 쓰는 카테고리 비활성화 409 → 해당 장소 목록 |
 | admins | OWNER 계정 잠금, 초대 → 발송 상태 변화, 태그로 역할 해제·추가, 중복 이메일 초대 → 기존 계정 안내 |
-| moderation | 대상별 신고 → 신고 내용 → 대상 → 조치 작성(신고 자동 연결) → 제한 → 해제, 고유 신고 계정 수, 작성 콘텐츠 신고 |
+| moderation | 대상별 신고 → 신고 내용 → 대상 → 조치 작성(신고 자동 연결) → 제한 → 해제, 고유 신고 계정 수, 작성 콘텐츠 신고, 대상 화면 제목(목록 미리보기·신고 당시 내용) |
 
 ## 진입 화면에서 정한 프로토타입 가정
 
@@ -101,7 +101,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 | 로그인 비밀번호 검사 | 길이(15~128자)를 검사하지 않는다. 설정할 때만 적용한다. 앞뒤 공백은 그대로 보낸다. |
 | 로그인 실패 안내 | 없는 계정·초대 중 계정·비밀번호 불일치를 같은 문구로 보여준다. |
 | 로그인 시도 제한 (mock) | 같은 이메일로 연속 5회 실패하면 30초 대기, 이후 실패마다 두 배(최대 15분). 실제 수치는 인증 구현에서 정한다. |
-| 첫 화면 | 역할별 운영 요약: 신고 열람 권한이면 제한 없는 신고 대상 수·적용 중인 제한 수·최근 신고 대상 5개, 장소 관리 권한이면 휴업 장소 수(재영업 확인), 관리자 관리 권한이면 확인할 초대(링크 만료·폐기, 메일 실패·확인 불가). 숫자를 누르면 해당 필터가 걸린 목록으로 간다. 아래에 바로가기. OWNER만 가졌거나 역할이 없으면 안내를 띄운다. |
+| 첫 화면 | 역할별 운영 요약: 신고 열람 권한이면 제한 없는 신고 대상 수·적용 중인 제한 수·최근 신고 대상 5개, 장소 관리 권한이면 휴업 장소 수(재영업 확인), 관리자 관리 권한이면 확인할 초대(링크 만료·폐기, 메일 실패·확인 불가). 숫자 세 개는 `GET /dashboard/summary`, 최근 신고 대상은 `GET /report-targets` 첫 페이지, 확인할 초대는 관리자 목록에서 만든다. 숫자를 누르면 해당 필터가 걸린 목록으로 간다. 아래에 바로가기. OWNER만 가졌거나 역할이 없으면 안내를 띄운다. |
 | 권한 없는 메뉴 | 숨긴다. URL로 직접 들어오면 403. 역할 변경은 다음 세션 확인(창 포커스 등) 때 반영된다. |
 | 세션 만료 | 관리자 세션은 마지막 유효한 요청부터 30분, 로그인부터 최대 8시간(mock도 같음, `expiresAt`은 먼저 오는 시각). 어떤 요청이든 `401 SESSION_UNAVAILABLE`이면 `/login?next=…&reason=expired`로 보내고 로그인 후 원래 경로로 돌아간다. 만료 직전 경고는 없다. |
 | 로그아웃 | 세션 외 캐시를 지우고 안내 없이 `/login`으로 보낸다. |
@@ -160,11 +160,11 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 
 | 화면 | 내용 |
 |---|---|
-| 대상별 신고 `/reports` | 대상(프로필·게시글·대표 리뷰)별로 묶어 최근 신고 순으로 보여준다(제안 API). 대상 종류·제한 상태로 거른다. 행을 펼치면 그 대상의 신고가 나오고, 신고를 누르면 신고 내용으로 간다. 대상 이름을 누르면 대상 화면으로 간다. |
+| 대상별 신고 `/reports` | `GET /report-targets`로 대상(프로필·게시글·대표 리뷰)별 집계를 최근 신고 순으로 보여준다. 제목은 조회 시점의 `targetPreview`로 만든다(프로필 `@사용자명 · 닉네임`, 게시글 "장소의 게시글", 리뷰 "장소 리뷰 · ★별점", 삭제된 대상은 "삭제된 ○○ · 짧은 ID"). 대상 종류·제한 상태로 거른다. 행을 펼치면 그 대상의 신고가 나오고, 신고를 누르면 신고 내용으로 간다. 대상 이름을 누르면 대상 화면으로 간다. |
 | 신고 내용 `/reports/:reportId` | 사유·접수 시각·신고 당시 버전·신고 프로필·설명, 신고 당시 증빙, 이 신고를 근거로 한 조치. **신고 대상 카드**를 누르면 대상 화면(연결된 신고)으로, **이 신고로 조치 작성**을 누르면 조치 작성 화면에 이 신고가 자동 연결된다. |
-| 신고 대상 `/reports/targets/:type/:id` | 요약(신고 수·고유 신고 계정·현재 상태·작성자), 연결된 신고, (프로필이면) 이 프로필이 작성한 콘텐츠의 신고, 버전별 증빙, 조치 이력. 상태에 따라 "노출 제한 작성" 또는 "제한 해제 작성". |
+| 신고 대상 `/reports/targets/:type/:id` | 대상 하나를 조회하는 API가 없어 신고 수(`/reports/summary`)·연결된 신고(`/reports`)·증빙·조치 이력(`/moderation-actions`)을 조합한다. 제목은 목록에서 넘겨받은 미리보기, 없으면(주소로 바로 열면) 가장 최근 신고 당시 내용으로 만든다. 대상의 현재 상태·버전·작성자는 보여주지 않는다. 요약(신고 수·고유 신고 계정·최근 신고·노출 제한), 연결된 신고, (프로필이면) 이 프로필이 작성한 콘텐츠의 신고, 버전별 증빙, 조치 이력. 상태에 따라 "노출 제한 작성" 또는 "제한 해제 작성". |
 | 조치 작성 `/reports/actions/new` | 적용 중인 제한이 있으면 해제, 없으면 제한을 작성한다. 판단 근거(필수, 1,000자)와 근거 신고를 고른다. 들어온 신고(`reportIds`)는 미리 선택되고, 이 대상에 연결할 수 없는 신고는 제외를 알린다. 신고 내용은 새 탭으로 열어 작성 중인 내용을 잃지 않게 한다. 다른 관리자가 먼저 처리해 409가 오면 최신 상태를 다시 읽어 알린다. |
-| 적용 중인 제한 `/reports/restrictions` | `GET /moderation-actions?activeOnly=true`. 대상 종류로 거르고, 누르면 대상 화면으로 간다. 회원 재검토 요청이 없으므로 운영자가 여기서 검토·해제한다. |
+| 적용 중인 제한 `/reports/restrictions` | `GET /moderation-actions?activeOnly=true`. 각 행의 `targetPreview`로 대상 이름을 보여준다. 대상 종류로 거르고, 누르면 대상 화면으로 간다. 회원 재검토 요청이 없으므로 운영자가 여기서 검토·해제한다. |
 
 - 근거로 연결할 수 있는 신고: 같은 대상의 신고, 프로필 조치에는 그 프로필이 작성한 콘텐츠의 신고(`canLinkReport`, 화면·mock 공통).
 - 대상별 활성 제한은 최대 하나. 해제는 같은 대상의 활성 제한 ID를 가리키고 원래 제한을 종료한다.
@@ -193,6 +193,11 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 - **장소 편집 버전**: `AdminPlace.version`·`updatedAt`, `PATCH /places/{placeId}`의 필수 `expectedVersion`, 다르면 `409 PLACE_VERSION_CONFLICT`(아무것도 바꾸지 않음).
 - **초대 링크 활성화**: 링크는 최신 발송 시도의 접수가 확인되면 활성화되고 그때부터 24시간 뒤 만료된다. 활성화할 때 기존 활성 링크를 폐기한다. 실패·확인 불가면 새 링크를 활성화하지 않고 이전 활성 링크는 원래 만료까지 쓸 수 있다. 새 시도를 시작하면 아직 활성화되지 않은 이전 시도는 폐기돼 늦게 접수돼도 활성화하지 않는다. `invitation`은 활성화된 최신 미사용·미폐기 링크만(만료돼도) 보여주고, 링크 사전 확인·수락은 활성화 여부를 확인한다. 수락하면 다른 미사용 초대 링크를 함께 폐기한다.
 - **중복 이메일 초대**: `409 ADMIN_EMAIL_IN_USE`(필드 오류 없음, 추가 발송·역할 변경 없음). `GET /admins?email=`는 정규화한 이메일과 정확히 일치하는 계정만 준다.
+- **대상별 신고 목록**: `GET /report-targets`(`targetType`·`restricted`·`cursor`·`limit`) → `{ targetType, targetId, reportCount, uniqueReporterAccountCount, latestReportedAt, activeRestrictionId, targetPreview, nextPurgeAt }`. 최근 신고 시각 → 대상 유형(`post`·`profile`·`review`) → 대상 ID 순. `targetPreview`는 프로필 `{ username, nickname }`, 게시글 `{ place }`, 리뷰 `{ place, rating }`, 삭제됐으면 `null`.
+- **활성 제한 미리보기**: `GET /moderation-actions?activeOnly=true`의 각 행에 `targetPreview`.
+- **관리자 홈 요약**: `GET /dashboard/summary` → `{ unrestrictedReportTargetCount, activeRestrictionCount, temporarilyClosedPlaceCount }`(SUPERADMIN).
+- **역할 이력**: `GET /admins/{adminId}/role-assignments` → `{ id, roleCode, grantedAt, grantedBy, revokedAt, revokedBy }`, 부여 시각 → ID 내림차순.
+- **보관 기한**: 신고·조치 `retainUntil`, 대상 `nextPurgeAt`. 신고는 접수 후 90일과 연결된 조치 기한 중 늦은 쪽(적용 중인 제한의 근거면 `null`), 조치는 제한 종료 후 90일(활성 제한은 `null`, 해제 기록은 원래 제한과 같음).
 - **장소 소개**: `PlaceWrite.description`(선택, 문자열 또는 `null`), 응답은 `place.description`(없으면 `null`). 앞뒤 공백 제거·NFC 정규화 후 최대 500자, 넘으면 `400 PLACE_INVALID`의 `description` `TOO_LONG`. 등록에서 생략하면 비우고, 수정에서 생략하면 유지한다.
 - **신고 목록**: `GET /reports`는 접수 시각 → ID 내림차순. 항목에 `ownerProfileIdAtReport`(신고 당시 소유 프로필)가 있고, `ownerProfileId`로 그 프로필 자체와 그 프로필이 작성한 게시글·대표 리뷰의 신고를 찾는다. 프로필 조치의 근거 신고를 고를 때 쓴다.
 - **노출 조치 오류**: 입력 오류는 `400 MODERATION_INVALID`(`reason`의 `REQUIRED`·`TOO_LONG`, `reportIds`의 `NOT_LINKABLE`, `reversesActionId`의 `NOT_FOUND`), 상태 충돌은 `409 MODERATION_CONFLICT`(화면은 최신 상태를 다시 읽는다). 판단 근거는 1~1,000자. 조치 이력의 조회 조건 오류는 공통 `400 VALIDATION_FAILED`.
@@ -202,7 +207,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 
 ### 아직 맞지 않는 것
 
-위 화면 가정 표에서 "제안"으로 표시한 API·필드는 docs 계약에 없어 mock으로만 동작한다. 오류 코드의 확정/임시 구분은 [errors.ts](src/clients/errors.ts)에 있다.
+관리자 웹이 쓰는 API는 모두 docs 계약에 있다. 대상 하나를 조회하는 API는 계약에 없어, 신고 대상·조치 작성 화면은 다른 API를 조합하고 대상의 현재 상태·버전·작성자는 보여주지 않는다. 오류 코드의 확정/임시 구분은 [errors.ts](src/clients/errors.ts)에 있다.
 
 ## 아직 없는 것
 

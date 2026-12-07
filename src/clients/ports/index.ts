@@ -1,5 +1,6 @@
 import type { AdminAccountsClient } from './adminAccounts';
 import type { AdminAuthClient } from './adminAuth';
+import type { DashboardClient } from './dashboard';
 import type { ModerationClient } from './moderation';
 import type { PlacesAdminClient } from './places';
 import type { TaxonomyClient } from './taxonomy';
@@ -7,6 +8,7 @@ import type { TaxonomyClient } from './taxonomy';
 export type { AdminAccountsClient } from './adminAccounts';
 export type { AdminAuthClient, LinkPurpose, LinkValidation, LoginInput, TokenPasswordInput } from './adminAuth';
 export type { Page, PageParams } from './common';
+export type { DashboardClient } from './dashboard';
 export type { ModerationClient } from './moderation';
 export type { PlacesAdminClient } from './places';
 export type { TaxonomyClient } from './taxonomy';
@@ -15,6 +17,7 @@ export type { TaxonomyClient } from './taxonomy';
 export interface AdminClients {
   auth: AdminAuthClient;
   adminAccounts: AdminAccountsClient;
+  dashboard: DashboardClient;
   places: PlacesAdminClient;
   moderation: ModerationClient;
   taxonomy: TaxonomyClient;

@@ -3,7 +3,7 @@ import { login } from './helpers';
 
 test('파기가 임박한 신고 대상은 목록에서 D-n으로 알리고, 신고 내용에 보관 기한을 보여준다', async ({ page }) => {
   await login(page, '/reports');
-  const row = page.getByRole('row').filter({ hasText: '플리마켓' });
+  const row = page.getByRole('row').filter({ hasText: '오브젝트 룸의 게시글' });
   await expect(row).toContainText('D-4');
 
   await row.click();

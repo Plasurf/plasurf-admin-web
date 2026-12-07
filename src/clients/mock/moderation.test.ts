@@ -20,12 +20,37 @@ const target = (backend: Awaited<ReturnType<typeof signedIn>>, username: string)
   backend.getState().members.find((m) => m.username === username)!.id;
 
 describe('mock 대상별 신고 목록', () => {
-  it('대상별로 묶고 최근 신고 순으로 정렬한다', async () => {
+  it('대상별로 묶고 최근 신고 시각 → 대상 유형 → 대상 ID 순으로 정렬한다', async () => {
     const backend = await signedIn();
     const { items } = await backend.moderation.listTargets();
-    const latest = items.map((t) => t.latestReportedAt);
-    expect(latest).toEqual([...latest].sort().reverse());
-    expect(items.every((t) => t.preview.title.length > 0)).toBe(true);
+    const order = { post: 0, profile: 1, review: 2 } as const;
+    const sorted = [...items].sort(
+      (a, b) =>
+        b.latestReportedAt.localeCompare(a.latestReportedAt) ||
+        order[a.targetType] - order[b.targetType] ||
+        b.targetId.localeCompare(a.targetId),
+    );
+    expect(items).toEqual(sorted);
+  });
+
+  it('미리보기는 대상 유형별 현재 정보: 프로필은 사용자명·닉네임, 게시글·리뷰는 장소(리뷰는 별점)', async () => {
+    const backend = await signedIn();
+    const { items } = await backend.moderation.listTargets({ limit: 100 });
+    for (const t of items.filter((i) => i.targetPreview)) {
+      if (t.targetType === 'profile')
+        expect(t.targetPreview).toEqual({ username: expect.any(String), nickname: expect.anything() });
+      if (t.targetType === 'post')
+        expect(t.targetPreview).toEqual({ place: { id: expect.any(String), name: expect.any(String) } });
+      if (t.targetType === 'review') expect(Object.keys(t.targetPreview!).sort()).toEqual(['place', 'rating']);
+    }
+  });
+
+  it('원본이 삭제된 대상은 미리보기가 null', async () => {
+    const backend = await signedIn();
+    const deleted = backend.getState().contents.find((c) => c.deleted);
+    if (!deleted) return;
+    const { items } = await backend.moderation.listTargets({ limit: 100 });
+    expect(items.find((t) => t.targetId === deleted.id)?.targetPreview).toBeNull();
   });
 
   it('같은 계정의 여러 프로필은 고유 신고 계정 수에 한 번만 들어간다', async () => {
@@ -38,10 +63,10 @@ describe('mock 대상별 신고 목록', () => {
   it('제한 여부로 거른다', async () => {
     const backend = await signedIn();
     const restricted = await backend.moderation.listTargets({ restricted: true });
-    expect(restricted.items.map((t) => t.preview.title)).toEqual(['@daily.deal · 오늘의특가']);
+    expect(restricted.items.map((t) => t.targetPreview)).toEqual([{ username: 'daily.deal', nickname: '오늘의특가' }]);
   });
 
-  it('작성 프로필로 신고를 거른다(제안)', async () => {
+  it('작성 프로필로 신고를 거른다', async () => {
     const backend = await signedIn();
     const spam = target(backend, 'daily.deal');
     const owned = await backend.moderation.listReports({ ownerProfileId: spam });
@@ -155,7 +180,7 @@ describe('mock 노출 제한·해제', () => {
   });
 });
 
-describe('mock 보관 기한 (제안 필드)', () => {
+describe('mock 보관 기한', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 
@@ -193,7 +218,7 @@ describe('mock 보관 기한 (제안 필드)', () => {
   it('대상의 다음 파기 시각은 가장 먼저 파기될 신고 기준', async () => {
     const backend = await signedIn();
     const { items } = await backend.moderation.listTargets({ limit: 100 });
-    const old = items.find((t) => t.preview.excerpt?.includes('플리마켓'))!;
+    const old = items.find((t) => t.nextPurgeAt)!;
     const reports = (await backend.moderation.listReports({ targetType: old.targetType, targetId: old.targetId }))
       .items;
     expect(old.nextPurgeAt).toBe(reports.map((r) => r.retainUntil!).sort()[0]);
@@ -223,5 +248,30 @@ describe('mock 신고 목록·조치 이력 (OpenAPI 계약)', () => {
     const error = await failure(backend.moderation.listActions({ targetId: 'x' }));
     expect([error.status, error.code]).toEqual([400, 'VALIDATION_FAILED']);
     expect((await failure(backend.moderation.listActions({}))).code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('mock 활성 제한 미리보기·홈 요약', () => {
+  it('activeOnly 조회에만 대상 미리보기를 붙인다', async () => {
+    const backend = await signedIn();
+    const active = (await backend.moderation.listActions({ activeOnly: true })).items;
+    expect(active.length).toBeGreaterThan(0);
+    expect(active.every((a) => 'targetPreview' in a)).toBe(true);
+    const spam = target(backend, 'daily.deal');
+    const history = (await backend.moderation.listActions({ targetType: 'profile', targetId: spam })).items;
+    expect(history.some((a) => 'targetPreview' in a)).toBe(false);
+  });
+
+  it('홈 요약은 대상별 목록·활성 제한·휴업 장소와 같은 범위로 센다', async () => {
+    const backend = await signedIn();
+    const summary = await backend.moderation.getDashboardSummary();
+    const unrestricted = (await backend.moderation.listTargets({ restricted: false, limit: 100 })).items.length;
+    const active = (await backend.moderation.listActions({ activeOnly: true, limit: 100 })).items.length;
+    const closed = (await backend.places.search({ businessStatus: 'temporarilyClosed', limit: 100 })).items.length;
+    expect(summary).toEqual({
+      unrestrictedReportTargetCount: unrestricted,
+      activeRestrictionCount: active,
+      temporarilyClosedPlaceCount: closed,
+    });
   });
 });

@@ -1,44 +1,34 @@
 import { useQuery } from '@tanstack/react-query';
 import { useClients } from '../../clients/ClientProvider';
-import { fetchAllPages } from '../../lib/fetchAllPages';
+import type { DashboardSummary } from '../../domain/moderation';
 
 /**
- * 홈 요약 값. 목록 API에 전체 개수가 없어 페이지를 모두 받아 센다(제안: 요약 API 또는 totalCount).
- * 권한이 없으면 요청하지 않는다.
+ * 홈 요약 숫자. GET /dashboard/summary 한 번으로 받고 화면마다 필요한 값만 고른다.
+ * 요약 API는 SUPERADMIN 전용이라 권한이 없으면 요청하지 않는다.
  */
+function useDashboardSummary<T>(enabled: boolean, select: (summary: DashboardSummary) => T) {
+  const { dashboard } = useClients();
+  return useQuery({ queryKey: ['home', 'summary'], queryFn: () => dashboard.getSummary(), enabled, select });
+}
+
 export function useUnrestrictedTargetCount(enabled: boolean) {
-  const { moderation } = useClients();
-  return useQuery({
-    queryKey: ['home', 'unrestrictedTargets'],
-    queryFn: async () => (await fetchAllPages((p) => moderation.listTargets({ ...p, restricted: false }))).length,
-    enabled,
-  });
+  return useDashboardSummary(enabled, (s) => s.unrestrictedReportTargetCount);
 }
 
 export function useActiveRestrictionCount(enabled: boolean) {
-  const { moderation } = useClients();
-  return useQuery({
-    queryKey: ['home', 'activeRestrictions'],
-    queryFn: async () => (await fetchAllPages((p) => moderation.listActions({ ...p, activeOnly: true }))).length,
-    enabled,
-  });
+  return useDashboardSummary(enabled, (s) => s.activeRestrictionCount);
 }
 
+export function useTemporarilyClosedPlaceCount(enabled: boolean) {
+  return useDashboardSummary(enabled, (s) => s.temporarilyClosedPlaceCount);
+}
+
+/** 최근 신고 대상: GET /report-targets 첫 페이지(최근 신고 순) */
 export function useRecentReportTargets(enabled: boolean) {
   const { moderation } = useClients();
   return useQuery({
     queryKey: ['home', 'recentTargets'],
     queryFn: async () => (await moderation.listTargets({ limit: 5 })).items,
-    enabled,
-  });
-}
-
-export function useTemporarilyClosedPlaceCount(enabled: boolean) {
-  const { places } = useClients();
-  return useQuery({
-    queryKey: ['home', 'temporarilyClosedPlaces'],
-    queryFn: async () =>
-      (await fetchAllPages((p) => places.search({ ...p, businessStatus: 'temporarilyClosed' }))).length,
     enabled,
   });
 }

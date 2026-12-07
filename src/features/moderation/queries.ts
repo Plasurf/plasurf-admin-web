@@ -1,12 +1,16 @@
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useClients } from '../../clients/ClientProvider';
-import type { CreateModerationActionInput, ReportListParams, ReportTargetType } from '../../domain/moderation';
+import type {
+  CreateModerationActionInput,
+  ModerationAction,
+  ReportListParams,
+  ReportTargetType,
+} from '../../domain/moderation';
 import { fetchAllPages } from '../../lib/fetchAllPages';
 
 export const moderationKeys = {
   all: ['moderation'] as const,
   targets: (params: object) => ['moderation', 'targets', params] as const,
-  target: (type: ReportTargetType, id: string) => ['moderation', 'target', type, id] as const,
   reports: (params: ReportListParams) => ['moderation', 'reports', params] as const,
   report: (id: string) => ['moderation', 'report', id] as const,
   counts: (type: ReportTargetType, id: string) => ['moderation', 'counts', type, id] as const,
@@ -22,20 +26,6 @@ export function useReportTargets(params: { targetType?: ReportTargetType; restri
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
-}
-
-/** 적용 중인 제한 대상(미리보기 연결용). 개수가 적다고 보고 모두 받는다. */
-export function useRestrictedTargets() {
-  const { moderation } = useClients();
-  return useQuery({
-    queryKey: moderationKeys.targets({ restricted: true, all: true }),
-    queryFn: () => fetchAllPages((p) => moderation.listTargets({ ...p, restricted: true })),
-  });
-}
-
-export function useReportTarget(type: ReportTargetType, id: string) {
-  const { moderation } = useClients();
-  return useQuery({ queryKey: moderationKeys.target(type, id), queryFn: () => moderation.getTarget(type, id) });
 }
 
 /** GET /reports/summary (확정): 대상의 신고 수와 계정 단위 고유 신고자 수 */
@@ -87,6 +77,12 @@ export function useTargetActions(type: ReportTargetType, id: string) {
   });
 }
 
+/** 대상의 활성 제한(조치 이력의 active 항목) */
+export function activeRestrictionOf(actions: ModerationAction[] | undefined): ModerationAction | null {
+  return actions?.find((a) => a.active) ?? null;
+}
+
+/** GET /moderation-actions?activeOnly=true: 각 행에 대상 미리보기(targetPreview)가 온다. */
 export function useActiveRestrictions(targetType?: ReportTargetType) {
   const { moderation } = useClients();
   return useQuery({

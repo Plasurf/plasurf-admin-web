@@ -28,7 +28,7 @@ export interface AdminReportSummary {
   reason: ReportReason;
   createdAt: string;
   snapshotId: string;
-  /** 제안: 실제 파기 예정 시각(접수 후 90일 + 연결된 조치의 기한). 적용 중인 제한의 근거면 null */
+  /** 실제 파기 예정 시각: 접수 후 90일과 연결된 조치 기한 중 가장 늦은 시각. 적용 중인 제한의 근거면 null */
   retainUntil: string | null;
 }
 
@@ -75,8 +75,10 @@ export interface ModerationAction {
   createdAt: string;
   endedAt: string | null;
   active: boolean;
-  /** 제안: 조치 기록의 보관 기한. 적용 중인 제한은 null, 해제 기록은 해제한 제한과 같다. */
+  /** 제한 종료 후 90일. 활성 제한은 null, 해제 기록은 원래 제한과 같다. */
   retainUntil: string | null;
+  /** activeOnly=true 조회에서만 온다: 조회 시점의 대상 미리보기 */
+  targetPreview?: TargetPreview;
 }
 
 export interface CreateModerationActionInput {
@@ -91,34 +93,31 @@ export interface CreateModerationActionInput {
 /** 판단 근거 길이: 앞뒤 공백 제거·NFC 정규화 후 1~1,000 코드 포인트 (확정) */
 export const MODERATION_REASON_MAX_LENGTH = 1000;
 
-// ---- 제안 API: 대상 단위 신고 목록 (초안에 없음) ----
+// ---- 대상별 신고 목록 (GET /report-targets) ----
 
-/** 화면에 대상을 알아볼 수 있게 보여줄 최신 스냅샷 요약 */
-export interface ReportTargetPreview {
-  title: string;
-  excerpt: string | null;
+export interface TargetPreviewPlace {
+  id: string;
+  name: string;
 }
 
-/** GET /report-targets (제안) */
-export interface ReportTargetSummary {
-  targetType: ReportTargetType;
-  targetId: string;
-  /** 대상의 소유 프로필(게시글·리뷰는 작성자, 프로필은 자기 자신) */
-  ownerProfileId: string;
-  preview: ReportTargetPreview;
-  reportCount: number;
-  uniqueReporterAccountCount: number;
+/**
+ * 조회 시점의 대상 정보(신고 당시 내용은 증빙으로 본다). 응답 행의 targetType에 맞는 형태다.
+ * 원본이 삭제됐거나 구성할 수 없으면 null.
+ */
+export type TargetPreview =
+  | { username: string; nickname: string | null }
+  | { place: TargetPreviewPlace }
+  | { place: TargetPreviewPlace; rating: number | null }
+  | null;
+
+/** GET /report-targets 항목: 대상별 신고 수 집계와 최근 신고 시각·활성 제한·현재 미리보기·가장 이른 파기 예정 */
+export interface ReportTargetSummary extends ReportSummaryCounts {
   latestReportedAt: string;
-  /** 현재 적용 중인 노출 제한 ID */
+  /** 대상에 직접 적용 중인 제한 ID */
   activeRestrictionId: string | null;
-  /** 제안: 이 대상의 신고 중 가장 먼저 파기될 시각. 모두 적용 중인 제한의 근거면 null */
+  targetPreview: TargetPreview;
+  /** 보관 중인 신고 중 날짜가 정해진 retainUntil의 최솟값 */
   nextPurgeAt: string | null;
-}
-
-/** GET /report-targets/{targetType}/{targetId} (제안): 대상의 현재 상태까지 */
-export interface ReportTargetDetail extends ReportTargetSummary {
-  current: { state: 'active' | 'deleted'; version: string | null };
-  owner: { profileId: string; username: string | null; nickname: string | null; state: 'active' | 'deleted' };
 }
 
 /** GET /reports 조건. 결과는 접수 시각 → ID 내림차순 */
@@ -142,4 +141,13 @@ export function canLinkReport(
 /** 화면에 보여줄 짧은 ID. UUID의 뒤 8자리(가장 구분되는 부분)를 쓴다. */
 export function shortId(id: string): string {
   return id.length > 8 ? id.slice(-8) : id;
+}
+
+/** GET /dashboard/summary: 관리자 홈 운영 집계 */
+export interface DashboardSummary {
+  /** 보관 신고가 있고 직접 적용 중인 제한이 없는 대상 수(GET /report-targets?restricted=false와 같은 범위) */
+  unrestrictedReportTargetCount: number;
+  /** 적용 중인 제한 수(근거 신고가 없는 제한 포함) */
+  activeRestrictionCount: number;
+  temporarilyClosedPlaceCount: number;
 }

@@ -1,16 +1,11 @@
 import { Link, useNavigate, useParams } from 'react-router';
-import { Box, Button, Group, SimpleGrid, Stack, Table, Text } from '@mantine/core';
-import { IconGavel, IconLockOpen } from '@tabler/icons-react';
+import { Alert, Box, Button, Group, SimpleGrid, Stack, Table, Text } from '@mantine/core';
+import { IconAlertCircle, IconGavel, IconLockOpen } from '@tabler/icons-react';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError, SectionLoader } from '../../components/QueryStates';
 import { formatDateTime } from '../../components/format';
 import { hasPermission } from '../../domain/permissions';
-import {
-  REPORT_TARGET_TYPES,
-  type AdminReportSummary,
-  type ReportTargetDetail,
-  type ReportTargetType,
-} from '../../domain/moderation';
+import { REPORT_TARGET_TYPES, type AdminReportSummary, type ReportTargetType } from '../../domain/moderation';
 import { useCurrentSession } from '../auth/session';
 import {
   ActionHistory,
@@ -24,63 +19,81 @@ import {
   targetPath,
 } from './parts';
 import { latestRetention } from '../../domain/retention';
-import { useReportCounts, useReportTarget, useReports, useSnapshots, useTargetActions } from './queries';
+import { activeRestrictionOf, useReportCounts, useReports, useSnapshots, useTargetActions } from './queries';
+import { TargetTitle, previewState, useNavPreview } from './targetTitle';
 import { RetentionLabel } from './Retention';
 
-/** 신고 대상: 연결된 신고, 버전별 증빙, 조치 이력. 여기서 조치를 작성한다. */
+/**
+ * 신고 대상: 연결된 신고, 버전별 증빙, 조치 이력. 여기서 조치를 작성한다.
+ * 대상 하나를 조회하는 API가 없어 확정 API(신고 수·신고 목록·증빙·조치 이력)를 조합한다.
+ * 대상의 현재 상태·버전·작성자는 조회할 수 없어 보여주지 않는다.
+ */
 export function ReportTargetPage() {
   const { targetType = '', targetId = '' } = useParams();
   const type = REPORT_TARGET_TYPES.includes(targetType as ReportTargetType)
     ? (targetType as ReportTargetType)
     : 'profile';
-  const target = useReportTarget(type, targetId);
-  if (target.isPending) return <SectionLoader />;
-  if (target.isError) {
-    return (
-      <>
-        <PageHeader title="신고 대상" back={{ to: '/reports', label: '신고 목록' }} />
-        <QueryError
-          error={target.error}
-          onRetry={() => void target.refetch()}
-          notFoundMessage="신고 대상을 찾을 수 없습니다."
-        />
-      </>
-    );
-  }
-  return <TargetDetail target={target.data} />;
+  return <TargetDetail key={`${type}:${targetId}`} type={type} id={targetId} />;
 }
 
-function TargetDetail({ target }: { target: ReportTargetDetail }) {
+function TargetDetail({ type, id }: { type: ReportTargetType; id: string }) {
   const { admin } = useCurrentSession();
-  const reports = useReports({ targetType: target.targetType, targetId: target.targetId });
-  // 프로필 조치에는 그 프로필이 작성한 콘텐츠의 신고도 근거로 연결할 수 있다(작성 프로필 필터는 제안).
-  const ownedReports = useReports({ ownerProfileId: target.targetId }, target.targetType === 'profile');
-  const actions = useTargetActions(target.targetType, target.targetId);
-  // 수는 확정 API(GET /reports/summary)로 읽는다. 대상 상세(제안)의 값은 읽는 동안만 쓴다.
-  const counts = useReportCounts(target.targetType, target.targetId).data ?? target;
+  const navPreview = useNavPreview();
+  const counts = useReportCounts(type, id);
+  const reports = useReports({ targetType: type, targetId: id });
+  // 프로필 조치에는 그 프로필이 작성한 콘텐츠의 신고도 근거로 연결할 수 있다.
+  const ownedReports = useReports({ ownerProfileId: id }, type === 'profile');
+  const actions = useTargetActions(type, id);
   const snapshotIds = [...new Set((reports.data ?? []).map((r) => r.snapshotId))];
   const snapshots = useSnapshots(snapshotIds);
   const canAct = hasPermission(admin.roleCodes, 'moderation:write');
-  const restricted = !!target.activeRestrictionId;
+  const restricted = !!activeRestrictionOf(actions.data);
   const contentReports = (ownedReports.data ?? []).filter((r) => r.targetType !== 'profile');
+  // 목록에서 넘겨받은 미리보기가 없으면 가장 최근 신고의 증빙(신고 당시 내용)으로 제목을 만든다.
+  const latestSnapshot = snapshots.find((q) => q.data?.id === reports.data?.[0]?.snapshotId)?.data;
+
+  const back = { to: '/reports', label: '신고 목록' };
+  if (counts.isError || reports.isError) {
+    const error = counts.error ?? reports.error;
+    return (
+      <>
+        <PageHeader title="신고 대상" back={back} />
+        <QueryError error={error} onRetry={() => void (counts.refetch(), reports.refetch())} />
+      </>
+    );
+  }
+  if (counts.isPending || reports.isPending || actions.isPending) return <SectionLoader />;
+  if (counts.data.reportCount === 0 && (actions.data ?? []).length === 0) {
+    return (
+      <>
+        <PageHeader title="신고 대상" back={back} />
+        <Alert color="gray" icon={<IconAlertCircle />}>
+          보관 중인 신고나 조치가 있는 대상을 찾을 수 없습니다.
+        </Alert>
+      </>
+    );
+  }
 
   return (
     <Box maw={960}>
       <PageHeader
-        back={{ to: '/reports', label: '신고 목록' }}
+        back={back}
         title={
           <Group gap="sm" component="span">
-            <TargetTypeBadge type={target.targetType} />
-            {target.preview.title}
+            <TargetTypeBadge type={type} />
+            <TargetTitle type={type} id={id} preview={navPreview} snapshot={latestSnapshot} />
             <RestrictionBadge restricted={restricted} />
           </Group>
         }
-        description={target.preview.excerpt}
+        description={
+          navPreview === undefined && latestSnapshot ? '제목은 가장 최근 신고 당시 내용 기준입니다.' : undefined
+        }
         actions={
           canAct && (
             <Button
               component={Link}
-              to={actionPath(target.targetType, target.targetId)}
+              to={actionPath(type, id)}
+              state={navPreview !== undefined ? previewState(navPreview) : undefined}
               color={restricted ? 'green' : 'red'}
               leftSection={restricted ? <IconLockOpen size={16} /> : <IconGavel size={16} />}
             >
@@ -93,35 +106,21 @@ function TargetDetail({ target }: { target: ReportTargetDetail }) {
       <Stack gap="lg">
         <Section title="요약">
           <SimpleGrid cols={{ base: 2, sm: 4 }}>
-            <Field label="신고">{counts.reportCount}건</Field>
-            <Field label="고유 신고 계정">{counts.uniqueReporterAccountCount}</Field>
-            <Field label="현재 상태">
-              {target.current.state === 'deleted' ? '삭제됨' : `게시 중 · v${target.current.version}`}
-            </Field>
-            <Field label={target.targetType === 'profile' ? '프로필' : '작성자'}>
-              @{target.owner.username ?? '(알 수 없음)'}
-              {target.owner.state === 'deleted' && ' (삭제됨)'}
-            </Field>
+            <Field label="신고">{counts.data.reportCount}건</Field>
+            <Field label="고유 신고 계정">{counts.data.uniqueReporterAccountCount}</Field>
+            <Field label="최근 신고">{reports.data[0] ? formatDateTime(reports.data[0].createdAt) : '-'}</Field>
+            <Field label="노출 제한">{restricted ? '적용 중' : '없음'}</Field>
           </SimpleGrid>
         </Section>
 
-        <Section
-          title={reports.data ? `연결된 신고 (${reports.data.length})` : '연결된 신고'}
-          description="누르면 신고 내용을 봅니다."
-        >
-          {reports.isPending ? (
-            <SectionLoader />
-          ) : reports.isError ? (
-            <QueryError error={reports.error} onRetry={() => void reports.refetch()} />
-          ) : (
-            <ReportTable
-              reports={reports.data}
-              snapshotVersion={(id) => snapshots.find((s) => s.data?.id === id)?.data?.version}
-            />
-          )}
+        <Section title={`연결된 신고 (${reports.data.length})`} description="누르면 신고 내용을 봅니다.">
+          <ReportTable
+            reports={reports.data}
+            snapshotVersion={(snapshotId) => snapshots.find((s) => s.data?.id === snapshotId)?.data?.version}
+          />
         </Section>
 
-        {target.targetType === 'profile' && (
+        {type === 'profile' && (
           <Section
             title={
               ownedReports.data

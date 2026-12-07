@@ -13,6 +13,7 @@ import {
 import { ReasonBadge, RestrictionBadge, TargetTypeBadge, targetPath } from './parts';
 import { retentionState } from '../../domain/retention';
 import { useReportTargets, useReports } from './queries';
+import { previewState, previewTitle } from './targetTitle';
 import { RetentionLabel } from './Retention';
 
 /** 대상별로 묶은 신고 목록(제안 API). 행을 펼치면 그 대상의 신고가 나오고, 신고를 누르면 신고 내용으로 간다. */
@@ -102,19 +103,15 @@ export function ReportTargetsTab() {
                               <Text
                                 component={Link}
                                 to={targetPath(target.targetType, target.targetId)}
+                                state={previewState(target.targetPreview)}
                                 size="sm"
                                 fw={500}
                                 truncate
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                {target.preview.title}
+                                {previewTitle(target.targetType, target.targetId, target.targetPreview)}
                               </Text>
                             </Group>
-                            {target.preview.excerpt && (
-                              <Text size="xs" c="dimmed" lineClamp={1}>
-                                {target.preview.excerpt}
-                              </Text>
-                            )}
                           </Stack>
                         </Table.Td>
                         <Table.Td>
@@ -196,7 +193,14 @@ function TargetReports({ target }: { target: ReportTargetSummary }) {
           </Text>
         </Group>
       ))}
-      <Text component={Link} to={targetPath(target.targetType, target.targetId)} size="xs" c="dimmed" mt={4}>
+      <Text
+        component={Link}
+        to={targetPath(target.targetType, target.targetId)}
+        state={previewState(target.targetPreview)}
+        size="xs"
+        c="dimmed"
+        mt={4}
+      >
         대상 화면에서 증빙·조치 이력 보기 →
       </Text>
     </Stack>

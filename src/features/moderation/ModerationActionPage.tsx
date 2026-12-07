@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -18,12 +18,19 @@ import {
   REPORT_TARGET_TYPES,
   type AdminReportSummary,
   type ModerationAction,
-  type ReportTargetDetail,
   type ReportTargetType,
 } from '../../domain/moderation';
 import { normalizeText, textLength } from '../../domain/text';
 import { ReasonBadge, Section, TargetTypeBadge, targetPath } from './parts';
-import { useCreateAction, useReportTarget, useReports, useTargetActions } from './queries';
+import {
+  activeRestrictionOf,
+  useCreateAction,
+  useReportCounts,
+  useReports,
+  useSnapshot,
+  useTargetActions,
+} from './queries';
+import { TargetTitle, useNavPreview } from './targetTitle';
 import { TargetCard } from './TargetCard';
 
 /**
@@ -58,13 +65,16 @@ function ActionLoader({
   targetId: string;
   initialReportIds: string[];
 }) {
-  const target = useReportTarget(type, targetId);
+  // 대상 하나를 조회하는 API가 없어 신고 수·신고 목록·조치 이력을 조합한다.
+  const navPreview = useNavPreview();
+  const counts = useReportCounts(type, targetId);
   const actions = useTargetActions(type, targetId);
   const reports = useReports({ targetType: type, targetId });
   const owned = useReports({ ownerProfileId: targetId }, type === 'profile');
+  const latestSnapshot = useSnapshot(navPreview === undefined ? reports.data?.[0]?.snapshotId : undefined);
 
-  const loading = target.isPending || actions.isPending || reports.isPending || (type === 'profile' && owned.isPending);
-  const error = target.error ?? actions.error ?? reports.error;
+  const loading = counts.isPending || actions.isPending || reports.isPending || (type === 'profile' && owned.isPending);
+  const error = counts.error ?? actions.error ?? reports.error;
   if (loading) return <SectionLoader />;
   if (error) {
     return (
@@ -72,19 +82,31 @@ function ActionLoader({
         <PageHeader title="조치 작성" back={{ to: '/reports', label: '신고 목록' }} />
         <QueryError
           error={error}
-          onRetry={() => void target.refetch()}
+          onRetry={() => void (counts.refetch(), actions.refetch(), reports.refetch())}
           notFoundMessage="조치할 대상을 찾을 수 없습니다."
         />
       </>
     );
   }
-  const active = actions.data!.find((a) => a.active) ?? null;
+  const active = activeRestrictionOf(actions.data);
+  const targetCard = (
+    <TargetCard
+      targetType={type}
+      targetId={targetId}
+      title={<TargetTitle type={type} id={targetId} preview={navPreview} snapshot={latestSnapshot.data} />}
+      note={navPreview === undefined && latestSnapshot.data ? '가장 최근 신고 당시 내용 기준' : undefined}
+      restricted={!!active}
+      counts={counts.data}
+      preview={navPreview}
+    />
+  );
   const contentReports = (owned.data ?? []).filter((r) => r.targetType !== 'profile');
   return (
     <ActionForm
       // 상태가 바뀌면(다른 관리자가 먼저 처리) 폼을 새로 만든다.
       key={active?.id ?? 'none'}
-      target={target.data!}
+      target={{ targetType: type, targetId }}
+      targetCard={targetCard}
       active={active}
       targetReports={reports.data!}
       contentReports={contentReports}
@@ -107,12 +129,14 @@ type Values = z.infer<typeof schema>;
 
 function ActionForm({
   target,
+  targetCard,
   active,
   targetReports,
   contentReports,
   initialReportIds,
 }: {
-  target: ReportTargetDetail;
+  target: { targetType: ReportTargetType; targetId: string };
+  targetCard: ReactNode;
   active: ModerationAction | null;
   targetReports: AdminReportSummary[];
   contentReports: AdminReportSummary[];
@@ -198,7 +222,7 @@ function ActionForm({
           )}
 
           <Section title="대상">
-            <TargetCard target={target} />
+            {targetCard}
             {release && (
               <Paper withBorder p="md" radius="md" bg="red.0">
                 <Text size="sm" fw={500}>

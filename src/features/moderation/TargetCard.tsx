@@ -1,16 +1,39 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Badge, Group, Paper, Stack, Text } from '@mantine/core';
+import { Group, Paper, Stack, Text } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
-import type { ReportTargetDetail } from '../../domain/moderation';
+import type { ReportSummaryCounts, ReportTargetType, TargetPreview } from '../../domain/moderation';
 import { RestrictionBadge, TargetTypeBadge, targetPath } from './parts';
+import { previewState } from './targetTitle';
 
-/** 신고 대상 요약 카드. 누르면 대상 화면(연결된 신고)으로 간다. */
-export function TargetCard({ target, reportedVersion }: { target: ReportTargetDetail; reportedVersion?: string }) {
-  const changed = reportedVersion && target.current.version && reportedVersion !== target.current.version;
+/**
+ * 신고 대상 요약 카드. 누르면 대상 화면(연결된 신고)으로 간다.
+ * 대상의 현재 상태·버전·작성자는 관리자 API로 조회할 수 없어 보여주지 않는다.
+ */
+export function TargetCard({
+  targetType,
+  targetId,
+  title,
+  note,
+  restricted,
+  counts,
+  preview,
+}: {
+  targetType: ReportTargetType;
+  targetId: string;
+  title: ReactNode;
+  /** 제목의 기준 등 보조 설명 */
+  note?: string;
+  restricted: boolean;
+  counts?: ReportSummaryCounts;
+  /** 대상 화면으로 넘길 미리보기(알면) */
+  preview?: TargetPreview;
+}) {
   return (
     <Paper
       component={Link}
-      to={targetPath(target.targetType, target.targetId)}
+      to={targetPath(targetType, targetId)}
+      state={preview !== undefined ? previewState(preview) : undefined}
       withBorder
       radius="md"
       p="md"
@@ -19,39 +42,21 @@ export function TargetCard({ target, reportedVersion }: { target: ReportTargetDe
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <Stack gap={4}>
           <Group gap={6}>
-            <TargetTypeBadge type={target.targetType} />
-            <Text fw={500}>{target.preview.title}</Text>
-            <RestrictionBadge restricted={!!target.activeRestrictionId} />
+            <TargetTypeBadge type={targetType} />
+            <Text fw={500}>{title}</Text>
+            <RestrictionBadge restricted={restricted} />
           </Group>
-          {target.preview.excerpt && (
-            <Text size="sm" c="dimmed" lineClamp={2}>
-              {target.preview.excerpt}
-            </Text>
-          )}
           <Group gap="xs">
-            {target.targetType !== 'profile' && (
+            {note && (
               <Text size="xs" c="dimmed">
-                작성자 @{target.owner.username ?? '(알 수 없음)'}
-                {target.owner.state === 'deleted' && ' (삭제된 프로필)'}
+                {note}
               </Text>
             )}
-            {target.current.state === 'deleted' ? (
-              <Badge size="xs" color="gray">
-                대상 삭제됨
-              </Badge>
-            ) : (
+            {counts && (
               <Text size="xs" c="dimmed">
-                현재 버전 v{target.current.version}
+                신고 {counts.reportCount}건 · 고유 신고 계정 {counts.uniqueReporterAccountCount}
               </Text>
             )}
-            {changed && (
-              <Badge size="xs" color="amber" variant="light">
-                신고 이후 내용이 바뀜
-              </Badge>
-            )}
-            <Text size="xs" c="dimmed">
-              신고 {target.reportCount}건 · 고유 신고 계정 {target.uniqueReporterAccountCount}
-            </Text>
           </Group>
         </Stack>
         <Group gap={2} c="brand" wrap="nowrap">
