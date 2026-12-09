@@ -101,7 +101,7 @@ Mantine 팔레트 이름으로 쓴다. 각 팔레트의 **6번이 기준색**(`p
 | `public/favicon.svg`, `favicon.ico`, 앱 아이콘 | 브라우저 탭, 홈 화면 추가                                                                                    |
 
 - 회원 웹과 같이 흑백 UI에 맞춘 **mono 로고**를 쓴다. 원본 SVG에서 색만 바꾼 것으로 형태와 경로는 같다.
-- 컬러 원본(`logo.svg`, `symbol.svg`)도 `public/brand`에 함께 둔다. 원본 출처는 [README의 브랜드 에셋](../README.md#브랜드-에셋)에 있다.
+- 컬러 원본(`logo.svg`, `symbol.svg`)도 `public/brand`에 함께 둔다. 원본 출처는 아래 [브랜드 에셋](#브랜드-에셋)에 있다.
 - 로고를 늘리거나 색을 바꾸거나 다른 그래픽과 겹치지 않는다.
 
 ## 회원 웹과 다른 점
@@ -111,3 +111,16 @@ Mantine 팔레트 이름으로 쓴다. 각 팔레트의 **6번이 기준색**(`p
 | 구현           | CSS 변수 토큰(`tokens.css`) | Mantine 테마(`theme.ts`)                                                         |
 | 글자 크기 단계 | 10~32px의 rem 단계          | Mantine 단계(12~20px). 관리 화면의 정보 밀도에 맞춘다.                           |
 | 상태 배지      | 거의 쓰지 않음              | 상태가 많은 운영 화면이라 상태 배지를 쓴다. 대신 색은 위 상태 색으로만 제한한다. |
+
+## 브랜드 에셋
+
+로고와 아이콘은 상위 작업 공간 `assets/`의 원본을 복사했다. 화면에는 회원 웹과 같은 mono 로고(원본에서 색만 바꿈, plasurf-web `public/brand`에서 복사)를 쓰고, 컬러 원본도 함께 둔다.
+
+| 파일 | 원본 | 쓰는 곳 |
+|---|---|---|
+| `public/brand/logo-mono.svg` | plasurf-web `public/brand/logo-mono.svg` | 상단 헤더, 로그인·비밀번호 설정 화면 |
+| `public/brand/symbol-mono.svg` | plasurf-web `public/brand/symbol-mono.svg` | 앱 시작 로딩 화면 |
+| `public/brand/logo.svg`, `symbol.svg` | `assets/logos/primary/logo-primary.svg`, `assets/logos/symbol/logo-symbol.svg` | 컬러 원본 보관 |
+| `public/fonts/PretendardVariable.woff2`, `OFL.txt` | plasurf-web `public/fonts` (Pretendard 1.3.9, SIL OFL 1.1) | 화면 글꼴 |
+| `public/favicon.svg`, `favicon.ico` | `assets/icons/color/` | 브라우저 탭 |
+| `public/apple-touch-icon.png`, `icon-192.png`, `icon-512.png` | `assets/icons/color/` | 홈 화면 추가 아이콘 |

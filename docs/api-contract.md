@@ -1,0 +1,48 @@
+# API 계약 반영 현황
+
+관리자 콘솔이 따르는 관리자 API 계약(plasurf-docs `design/api/admin.md`, `design/api/openapi/admin.yaml`) 가운데 화면과 mock에 반영한 내용이다.
+
+## 확정 계약으로 반영함
+
+- **공통 오류와 페이지**: 오류 본문의 `requestId`(`X-Request-Id`와 같은 값)를 오류 안내 아래에 "요청 ID"로 보여준다(mock도 붙인다). `limit`는 1~100(벗어나면 `400 VALIDATION_FAILED`), 쓸 수 없는 커서는 `400 INVALID_CURSOR`이고 화면은 커서를 버리고 첫 페이지부터 다시 읽는다.
+- **비밀번호 오류**: `400 PASSWORD_INVALID`와 `password` 필드 코드 `TOO_SHORT`·`TOO_LONG`·`BLOCKED`.
+- **분류 사용 수**: `AdminCategory.placeCount`·`primaryPlaceCount`, `AdminLabel.placeCount`. 폐업·휴업 장소도 센다.
+- **대상별 신고 수**: `GET /reports/summary` → `{ reportCount, uniqueReporterAccountCount }`. 신고 대상 화면의 수는 이 API로 읽는다.
+- **카테고리 아이콘**: `AdminCategory.iconCode`. 등록 시 필수, 수정은 바꿀 때만 보낸다. 선택지는 coffee·utensils·wine·book·palette·trees.
+- **카테고리 비활성화**: 대표로 쓰는 장소가 있으면 `409 CATEGORY_STILL_PRIMARY`와 `details.affectedPlaceCount`. 화면은 개수와 "대표로 쓰는 장소 보기"(`/places?category=코드`, `primaryCategoryCode` 검색)로 안내한다. 일반 카테고리 연결은 유지된다.
+- **장소 검색 `primaryCategoryCode`**: 장소 목록에 대표 카테고리 필터를 추가했다.
+- **장소 사진**: 최대 5장, 첫 번째가 대표. `POST /place-photo-uploads`로 업로드 주소를 받아 원본을 보내고(mock은 전송을 흉내 냄), `GET /place-photo-uploads/{uploadId}`를 조회해 `ready`가 되면 목록에 넣는다. 저장은 `photos: [{ photoId } | { uploadId, source? }]`, 생략하면 유지·`[]`는 모두 제거. 출처는 새 사진에만 선택 입력. 준비 안 됨·소비·만료 업로드는 `409 PLACE_PHOTO_UPLOAD_UNAVAILABLE`로 사진 목록에 오류를 보여준다. 응답 사진은 `{ id, url, source }`.
+- **초대 메일 발송 상태**: 초대는 `201 AdminAccountSummary`, 재발급은 `202 { invitationDelivery }`. `invitationDelivery.status`(`pending`·`accepted`·`failed`·`unknown`)와 갱신 시각을 보여주고, `pending` 동안 목록·상세를 1.5초마다 다시 읽는다. `accepted`는 발송 서비스가 접수했다는 뜻이다.
+- **공통 오류 `details`**: `ApiError.details`로 오류별 부가 값을 받는다.
+- **관리자 계정 상세**: `GET /admins/{adminId}` → `AdminAccountDetail`(`activatedAt`, `invitationIssuedBy { id, email }`).
+- **재설정 요청 한도**: 직전 60분 동안 접속 출처 IP당 10회(초과 `429` + `Retry-After`), 정규화한 대상 이메일당 3회(초과 시 발송 생략, 같은 `202`). 링크는 발급부터 30분.
+- **관리자 세션**: 마지막 유효한 요청부터 30분, 로그인부터 최대 8시간. 만료되면 `401 SESSION_UNAVAILABLE`.
+- **관리 장소 목록**: `AdminPlaceSummary`에 `lotAddress`·`region`·대표 `photo`. 목록 주소는 도로명주소 → 지번주소 → 확인된 지역명 순으로 표시한다.
+- **장소 편집 버전**: `AdminPlace.version`·`updatedAt`, `PATCH /places/{placeId}`의 필수 `expectedVersion`, 다르면 `409 PLACE_VERSION_CONFLICT`(아무것도 바꾸지 않음).
+- **초대 링크 활성화**: 링크는 최신 발송 시도의 접수가 확인되면 활성화되고 그때부터 24시간 뒤 만료된다. 활성화할 때 기존 활성 링크를 폐기한다. 실패·확인 불가면 새 링크를 활성화하지 않고 이전 활성 링크는 원래 만료까지 쓸 수 있다. 새 시도를 시작하면 아직 활성화되지 않은 이전 시도는 폐기돼 늦게 접수돼도 활성화하지 않는다. `invitation`은 활성화된 최신 미사용·미폐기 링크만(만료돼도) 보여주고, 링크 사전 확인·수락은 활성화 여부를 확인한다. 수락하면 다른 미사용 초대 링크를 함께 폐기한다.
+- **중복 이메일 초대**: `409 ADMIN_EMAIL_IN_USE`(필드 오류 없음, 추가 발송·역할 변경 없음). `GET /admins?email=`는 정규화한 이메일과 정확히 일치하는 계정만 준다.
+- **대상별 신고 목록**: `GET /report-targets`(`targetType`·`restricted`·`cursor`·`limit`) → `{ targetType, targetId, reportCount, uniqueReporterAccountCount, latestReportedAt, activeRestrictionId, targetPreview, nextPurgeAt }`. 최근 신고 시각 → 대상 유형(`post`·`profile`·`review`) → 대상 ID 순. `targetPreview`는 프로필 `{ username, nickname }`, 게시글 `{ place }`, 리뷰 `{ place, rating }`, 삭제됐으면 `null`.
+- **활성 제한 미리보기**: `GET /moderation-actions?activeOnly=true`의 각 행에 `targetPreview`.
+- **관리자 홈 요약**: `GET /dashboard/summary` → `{ unrestrictedReportTargetCount, activeRestrictionCount, temporarilyClosedPlaceCount }`(SUPERADMIN).
+- **역할 이력**: `GET /admins/{adminId}/role-assignments` → `{ id, roleCode, grantedAt, grantedBy, revokedAt, revokedBy }`, 부여 시각 → ID 내림차순.
+- **보관 기한**: 신고·조치 `retainUntil`, 대상 `nextPurgeAt`. 신고는 접수 후 90일과 연결된 조치 기한 중 늦은 쪽(적용 중인 제한의 근거면 `null`), 조치는 제한 종료 후 90일(활성 제한은 `null`, 해제 기록은 원래 제한과 같음).
+- **장소 소개**: `PlaceWrite.description`(선택, 문자열 또는 `null`), 응답은 `place.description`(없으면 `null`). 앞뒤 공백 제거·NFC 정규화 후 최대 500자, 넘으면 `400 PLACE_INVALID`의 `description` `TOO_LONG`. 등록에서 생략하면 비우고, 수정에서 생략하면 유지한다.
+- **신고 목록**: `GET /reports`는 접수 시각 → ID 내림차순. 항목에 `ownerProfileIdAtReport`(신고 당시 소유 프로필)가 있고, `ownerProfileId`로 그 프로필 자체와 그 프로필이 작성한 게시글·대표 리뷰의 신고를 찾는다. 프로필 조치의 근거 신고를 고를 때 쓴다.
+- **노출 조치 오류**: 입력 오류는 `400 MODERATION_INVALID`(`reason`의 `REQUIRED`·`TOO_LONG`, `reportIds`의 `NOT_LINKABLE`, `reversesActionId`의 `NOT_FOUND`), 상태 충돌은 `409 MODERATION_CONFLICT`(화면은 최신 상태를 다시 읽는다). 판단 근거는 1~1,000자. 조치 이력의 조회 조건 오류는 공통 `400 VALIDATION_FAILED`.
+- **분류 코드**: 형식 `^[a-z][a-z0-9_]{1,31}$`(`code`의 `FORMAT`), 중복은 `409 CODE_DUPLICATE`(`code`의 `DUPLICATE`).
+- **초대 입력 오류**: 이메일 형식은 `400 VALIDATION_FAILED`, 역할 오류만 `400 ADMIN_INVALID`.
+- **링크 사전 확인**: `POST /auth/link-validations { purpose, token }` → `200 { expiresAt, email? }`, 쓸 수 없으면 `404 LINK_INVALID`. 링크를 소비하지 않고 발급자의 현재 초대 권한까지 확인한다.
+
+## 아직 맞지 않는 것
+
+관리자 웹이 쓰는 API는 모두 docs 계약에 있다. 대상 하나를 조회하는 API는 계약에 없어, 신고 대상·조치 작성 화면은 다른 API를 조합하고 대상의 현재 상태·버전·작성자는 보여주지 않는다. 오류 코드의 확정/임시 구분은 [errors.ts](../src/clients/errors.ts)에 있다.
+
+## 회원 웹(plasurf-web)과 다른 점
+
+회원 웹 프로토타입의 타입은 문서 API와 일부 다르다. 관리자 콘솔은 문서(design/api)를 따른다.
+
+| 항목 | plasurf-web | 관리자 콘솔 (문서 API) |
+|---|---|---|
+| 휴업 상태 값 | `suspended` | `temporarilyClosed` |
+| 주소 | `address` 하나 | `roadAddress`·`lotAddress` 분리, `locationDetail` |
+| 장소 ID | `p1` 같은 문자열 | UUID |
