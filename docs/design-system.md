@@ -1,6 +1,6 @@
 # 관리자 콘솔 디자인 기준
 
-관리자 콘솔(plasurf-admin-web)의 색·글자·모서리·로고 기준이다. 회원 웹의 [디자인 기초](../../plasurf-web/docs/design/foundations.md)와 같은 원칙을 따르고, 값은 [theme.ts](../src/app/theme.ts)와 [global.css](../src/styles/global.css)에 있다. 브랜드 전체 기준은 [브랜드 디자인 가이드](../../../brand/design-guide.md)를 참고한다.
+관리자 콘솔(plasurf-admin-web)의 색·글자·모서리·로고 기준이다. 회원 웹의 디자인 기초(plasurf-web `docs/design/foundations.md`)와 같은 원칙을 따르고, 값은 [theme.ts](../src/app/theme.ts)와 [global.css](../src/styles/global.css)에 있다. 브랜드 전체 기준은 브랜드 디자인 가이드(작업 공간 `brand/design-guide.md`)를 참고한다.
 
 새 색이나 값이 필요하면 컴포넌트에 직접 쓰지 말고 먼저 이 문서와 `theme.ts`에 추가한다.
 
