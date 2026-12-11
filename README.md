@@ -51,7 +51,7 @@ React 19 · TypeScript · Vite · React Router · TanStack Query · Mantine · r
 
 ```sh
 pnpm install
-pnpm dev        # http://localhost:5174
+pnpm dev        # http://localhost:5173
 ```
 
 로그인 계정과 mock 패널 사용법은 [개발 가이드](docs/development.md#mock-계정)에 있습니다.

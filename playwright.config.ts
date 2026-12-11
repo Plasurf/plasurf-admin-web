@@ -23,7 +23,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    // 빌드 결과를 띄운다. 개발 서버(5174)와 동시에 돌릴 수 있고 배포 번들과 같은 코드를 시험한다.
+    // 빌드 결과를 띄운다. 개발 서버(5173)와 동시에 돌릴 수 있고 배포 번들과 같은 코드를 시험한다.
     command:
       'pnpm exec vite build --outDir .e2e-dist --emptyOutDir && pnpm exec vite preview --outDir .e2e-dist --host 127.0.0.1 --port 5180 --strictPort',
     url: 'http://127.0.0.1:5180',
