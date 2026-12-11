@@ -6,7 +6,7 @@
 
 ```sh
 pnpm install
-pnpm dev        # http://localhost:5174
+pnpm dev        # http://localhost:5173
 pnpm test       # 단위 테스트 (Vitest)
 pnpm test:e2e   # E2E (Playwright, 설치된 Google Chrome 사용. 빌드 후 5180 포트에서 띄움)
 pnpm typecheck
@@ -16,7 +16,7 @@ pnpm build
 
 환경 변수는 [.env.example](../.env.example) 참고. `VITE_APP_ENV`는 헤더의 환경 배지를 정한다.
 
-장소 좌표를 지도에서 고르려면 `.env.local`에 `VITE_KAKAO_MAP_APP_KEY`(카카오 JavaScript 키)를 넣고, 카카오 개발자 콘솔의 사이트 도메인에 `http://localhost:5174`를 등록한다. 키가 없으면 좌표를 직접 입력한다.
+장소 좌표를 지도에서 고르려면 `.env.local`에 `VITE_KAKAO_MAP_APP_KEY`(카카오 JavaScript 키)를 넣고, 카카오 개발자 콘솔의 사이트 도메인에 `http://localhost:5173`를 등록한다. 키가 없으면 좌표를 직접 입력한다.
 
 ## Mock 계정
 
@@ -63,7 +63,7 @@ API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추�
 ## E2E 테스트
 
 `e2e/`에 주요 흐름을 Playwright로 둔다. 테스트마다 새 브라우저 컨텍스트(빈 localStorage → seed 상태)에서 시작하고, 카카오 지도 키는 비운다.
-개발 서버(5174)와 동시에 돌릴 수 있도록 빌드 결과(`.e2e-dist`)를 `vite preview`로 띄운다.
+개발 서버(5173)와 동시에 돌릴 수 있도록 빌드 결과(`.e2e-dist`)를 `vite preview`로 띄운다.
 
 | 파일 | 확인하는 흐름 |
 |---|---|
