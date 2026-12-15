@@ -20,7 +20,13 @@ import {
   openingProblem,
   todayInKorea,
 } from '../../domain/placeRules';
-import { normalizeOptionalText, normalizeText, textLength } from '../../domain/text';
+import {
+  hasUnstorableChar,
+  INVALID_CHARACTER,
+  normalizeOptionalText,
+  normalizeText,
+  textLength,
+} from '../../domain/text';
 import { ApiError, type ApiFieldError } from '../errors';
 import type { PageParams } from '../ports/common';
 import { requirePermission } from './authApi';
@@ -125,6 +131,16 @@ function applyWrite(base: Draft, write: PlaceWrite): Draft {
   return next;
 }
 
+const PLACE_TEXT_FIELDS = [
+  'name',
+  'description',
+  'roadAddress',
+  'lotAddress',
+  'locationDetail',
+  'businessStatusSource',
+  'openingSource',
+] as const satisfies readonly (keyof PlaceWrite)[];
+
 function validate(
   next: Draft,
   write: PlaceWrite,
@@ -134,6 +150,12 @@ function validate(
 ): ApiFieldError[] {
   const errors: ApiFieldError[] = [];
   const push = (field: string, code: string) => errors.push({ field, code });
+
+  // 저장할 수 없는 문자는 고치지 않고 거절한다(공통 입력 기준).
+  for (const field of PLACE_TEXT_FIELDS) {
+    if (hasUnstorableChar(write[field])) push(field, INVALID_CHARACTER);
+  }
+  if (write.photos?.some((p) => 'uploadId' in p && hasUnstorableChar(p.source))) push('photos', INVALID_CHARACTER);
 
   if (!next.name) push('name', 'REQUIRED');
   if (next.latitude === null || next.longitude === null) push('position', 'REQUIRED');

@@ -16,7 +16,14 @@ import {
   openingProblem,
   todayInKorea,
 } from '../../domain/placeRules';
-import { normalizeOptionalText, normalizeText, textLength } from '../../domain/text';
+import {
+  hasUnstorableChar,
+  INVALID_CHARACTER,
+  INVALID_CHARACTER_MESSAGE,
+  normalizeOptionalText,
+  normalizeText,
+  textLength,
+} from '../../domain/text';
 
 /** 화면 입력값. 숫자·시각도 입력 그대로 문자열로 둔다. */
 export interface PlaceFormValues {
@@ -163,6 +170,22 @@ export function makePlaceSchema(original: AdminPlace | null, now: () => number =
       const issue = (path: keyof PlaceFormValues, message: string) =>
         ctx.addIssue({ code: 'custom', path: [path], message });
 
+      const textFields = [
+        'name',
+        'description',
+        'roadAddress',
+        'lotAddress',
+        'locationDetail',
+        'businessStatusSource',
+        'openingSource',
+      ] as const;
+      for (const field of textFields) {
+        if (hasUnstorableChar(values[field])) issue(field, INVALID_CHARACTER_MESSAGE);
+      }
+      if (values.photos.some((p) => p.kind === 'new' && hasUnstorableChar(p.source))) {
+        issue('photos', `사진 출처에 ${INVALID_CHARACTER_MESSAGE}`);
+      }
+
       if (normalizeText(values.name) === '') issue('name', '장소 이름을 입력해 주세요.');
 
       const latitude = parseCoordinate(values.latitude);
@@ -289,6 +312,8 @@ export const PLACE_FIELD_MAP: Record<string, keyof PlaceFormValues> = { position
 export function placeErrorMessage(field: string, code: string): string {
   if (code in BUSINESS_MESSAGES) return BUSINESS_MESSAGES[code]!;
   if (code in OPENING_MESSAGES) return OPENING_MESSAGES[code]!;
+  if (code === INVALID_CHARACTER)
+    return field === 'photos' ? `사진 출처에 ${INVALID_CHARACTER_MESSAGE}` : INVALID_CHARACTER_MESSAGE;
   if (code === 'TOO_MANY') return `사진은 최대 ${PLACE_PHOTO_MAX}장입니다.`;
   if (code === 'DUPLICATE') return '같은 사진이 두 번 들어 있습니다.';
   if (code === 'UNKNOWN_PHOTO')

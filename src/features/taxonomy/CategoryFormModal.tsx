@@ -8,14 +8,17 @@ import { IconAlertCircle } from '@tabler/icons-react';
 import { isApiError } from '../../clients/errors';
 import { CATEGORY_ICON_LABELS, CategoryIcon } from '../../components/CategoryIcon';
 import { applyServerFieldErrors } from '../../components/formErrors';
-import { normalizeText } from '../../domain/text';
+import { hasUnstorableChar, INVALID_CHARACTER_MESSAGE, normalizeText } from '../../domain/text';
 import { CATEGORY_ICON_CODES, TAXONOMY_CODE_PATTERN, type AdminCategory } from '../../domain/taxonomy';
 import { taxonomyErrorMessage } from './messages';
 import { useSaveCategory } from './queries';
 
 const schema = z.object({
   code: z.string().regex(TAXONOMY_CODE_PATTERN, taxonomyErrorMessage('code', 'FORMAT')),
-  name: z.string().refine((v) => normalizeText(v) !== '', '이름을 입력해 주세요.'),
+  name: z
+    .string()
+    .refine((v) => !hasUnstorableChar(v), INVALID_CHARACTER_MESSAGE)
+    .refine((v) => normalizeText(v) !== '', '이름을 입력해 주세요.'),
   iconCode: z.enum(CATEGORY_ICON_CODES, '아이콘을 골라 주세요.'),
   sortOrder: z.number('숫자를 입력해 주세요.').int('정수를 입력해 주세요.'),
   active: z.boolean(),

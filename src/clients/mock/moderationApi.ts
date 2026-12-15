@@ -15,7 +15,7 @@ import {
   type SnapshotContent,
 } from '../../domain/moderation';
 import { RETENTION_DAYS, latestRetention } from '../../domain/retention';
-import { normalizeText, textLength } from '../../domain/text';
+import { hasUnstorableChar, INVALID_CHARACTER, normalizeText, textLength } from '../../domain/text';
 import { ApiError, type ApiFieldError } from '../errors';
 import type { PageParams } from '../ports/common';
 import { requirePermission } from './authApi';
@@ -269,7 +269,8 @@ export function createModerationApi(store: MockStore) {
 
       const errors: ApiFieldError[] = [];
       const reason = normalizeText(input.reason ?? '');
-      if (!reason) errors.push({ field: 'reason', code: 'REQUIRED' });
+      if (hasUnstorableChar(input.reason)) errors.push({ field: 'reason', code: INVALID_CHARACTER });
+      else if (!reason) errors.push({ field: 'reason', code: 'REQUIRED' });
       else if (textLength(reason) > MODERATION_REASON_MAX_LENGTH) errors.push({ field: 'reason', code: 'TOO_LONG' });
       const reportIds = [...new Set(input.reportIds ?? [])];
       for (const reportId of reportIds) {

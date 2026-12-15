@@ -20,7 +20,13 @@ import {
   type ModerationAction,
   type ReportTargetType,
 } from '../../domain/moderation';
-import { normalizeText, textLength } from '../../domain/text';
+import {
+  hasUnstorableChar,
+  INVALID_CHARACTER,
+  INVALID_CHARACTER_MESSAGE,
+  normalizeText,
+  textLength,
+} from '../../domain/text';
 import { ReasonBadge, Section, TargetTypeBadge, targetPath } from './parts';
 import {
   activeRestrictionOf,
@@ -118,6 +124,7 @@ function ActionLoader({
 const schema = z.object({
   reason: z
     .string()
+    .refine((v) => !hasUnstorableChar(v), INVALID_CHARACTER_MESSAGE)
     .refine((v) => normalizeText(v) !== '', '판단 근거를 입력해 주세요.')
     .refine(
       (v) => textLength(v) <= MODERATION_REASON_MAX_LENGTH,
@@ -182,9 +189,11 @@ function ActionForm({
             messages: (field, code) =>
               field === 'reportIds'
                 ? '이 대상에 연결할 수 없는 신고가 있습니다.'
-                : code === 'TOO_LONG'
-                  ? `${MODERATION_REASON_MAX_LENGTH}자 이하로 입력해 주세요.`
-                  : '판단 근거를 입력해 주세요.',
+                : code === INVALID_CHARACTER
+                  ? INVALID_CHARACTER_MESSAGE
+                  : code === 'TOO_LONG'
+                    ? `${MODERATION_REASON_MAX_LENGTH}자 이하로 입력해 주세요.`
+                    : '판단 근거를 입력해 주세요.',
           }),
       },
     ),
