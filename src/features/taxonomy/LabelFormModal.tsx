@@ -6,14 +6,17 @@ import { Alert, Button, Group, Modal, Stack, Switch, TextInput } from '@mantine/
 import { IconAlertCircle } from '@tabler/icons-react';
 import { isApiError } from '../../clients/errors';
 import { applyServerFieldErrors } from '../../components/formErrors';
-import { normalizeText } from '../../domain/text';
+import { hasUnstorableChar, INVALID_CHARACTER_MESSAGE, normalizeText } from '../../domain/text';
 import { TAXONOMY_CODE_PATTERN, type AdminLabel } from '../../domain/taxonomy';
 import { taxonomyErrorMessage } from './messages';
 import { useSaveLabel } from './queries';
 
 const schema = z.object({
   code: z.string().regex(TAXONOMY_CODE_PATTERN, taxonomyErrorMessage('code', 'FORMAT')),
-  name: z.string().refine((v) => normalizeText(v) !== '', '이름을 입력해 주세요.'),
+  name: z
+    .string()
+    .refine((v) => !hasUnstorableChar(v), INVALID_CHARACTER_MESSAGE)
+    .refine((v) => normalizeText(v) !== '', '이름을 입력해 주세요.'),
   active: z.boolean(),
 });
 type Values = z.infer<typeof schema>;

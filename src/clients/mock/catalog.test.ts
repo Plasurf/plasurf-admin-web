@@ -129,6 +129,18 @@ describe('mock 장소 등록·수정', () => {
     expect(error.fieldErrors).toContainEqual({ field: 'locationDetail', code: 'TOO_LONG' });
   });
 
+  it('저장할 수 없는 문자는 고치지 않고 필드 오류로 거절한다', async () => {
+    const backend = await signedIn();
+    const error = await failure(
+      backend.places.create({ ...NEW_PLACE, name: '새\u0000카페', openingSource: '\uDE00', openedOn: '2026-01-01' }),
+    );
+    expect(error.code).toBe('PLACE_INVALID');
+    expect(error.fieldErrors).toContainEqual({ field: 'name', code: 'INVALID_CHARACTER' });
+    expect(error.fieldErrors).toContainEqual({ field: 'openingSource', code: 'INVALID_CHARACTER' });
+    const created = await backend.places.create({ ...NEW_PLACE, description: '이모지 😀' });
+    expect(created.place.description).toBe('이모지 😀');
+  });
+
   it('개업일은 출처와 함께, 미래 날짜는 받지 않는다', async () => {
     const backend = await signedIn();
     const pair = await failure(backend.places.create({ ...NEW_PLACE, openedOn: '2026-01-01' }));
@@ -149,6 +161,12 @@ describe('mock 분류', () => {
     expect(format.fieldErrors).toContainEqual({ field: 'code', code: 'FORMAT' });
     const dup = await failure(backend.taxonomy.createCategory({ code: 'cafe', name: '카페2', iconCode: 'coffee' }));
     expect(dup.status).toBe(409);
+  });
+
+  it('이름에 저장할 수 없는 문자가 있으면 거절한다', async () => {
+    const backend = await signedIn();
+    const error = await failure(backend.taxonomy.createLabel({ code: 'night', name: '심야\u0000' }));
+    expect(error.fieldErrors).toContainEqual({ field: 'name', code: 'INVALID_CHARACTER' });
   });
 
   it('사용 장소 수를 함께 준다', async () => {

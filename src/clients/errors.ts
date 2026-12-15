@@ -28,6 +28,8 @@ export interface ApiFieldError {
  * - MODERATION_INVALID (400): 조치 입력 오류. reason의 REQUIRED·TOO_LONG, reportIds의 NOT_LINKABLE,
  *   reversesActionId의 NOT_FOUND (확정)
  * - MODERATION_CONFLICT (409): 이미 제한 중·삭제된 대상 제한·이미 종료된 제한 해제. 최신 상태를 다시 읽는다 (확정)
+ * - fieldErrors의 INVALID_CHARACTER: 널 문자·짝 없는 서로게이트 등 저장할 수 없는 문자. PLACE_INVALID·TAXONOMY_INVALID·
+ *   MODERATION_INVALID에서 쓴다. 거절 규칙은 확정(공통 입력 기준), 코드 이름은 임시
  * - IMAGE_INVALID (400): 업로드 발급 거절. contentType의 UNSUPPORTED_TYPE, sizeBytes의 TOO_LARGE (확정)
  *   업로드 뒤의 실패는 상태 조회의 errorCode(UNSUPPORTED_TYPE | TOO_LARGE | PROCESSING_FAILED)로 받는다.
  */

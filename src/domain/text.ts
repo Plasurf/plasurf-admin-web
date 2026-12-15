@@ -18,3 +18,18 @@ export function normalizeOptionalText(value: string | null | undefined): string 
   const normalized = normalizeText(value);
   return normalized === '' ? null : normalized;
 }
+
+/**
+ * UTF-8로 저장할 수 없는 문자: 널 문자(U+0000)와 짝 없는 서로게이트.
+ * 이모지 같은 보충 평면 문자(짝이 맞는 서로게이트)는 허용한다. 값을 고치거나 지우지 않고 입력 오류로 처리한다.
+ */
+const UNSTORABLE_CHAR = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+export function hasUnstorableChar(value: string | null | undefined): boolean {
+  return value != null && UNSTORABLE_CHAR.test(value);
+}
+
+/** 저장할 수 없는 문자의 필드 오류 코드. docs에 이름이 없어 쓰는 임시값 */
+export const INVALID_CHARACTER = 'INVALID_CHARACTER';
+
+export const INVALID_CHARACTER_MESSAGE = '저장할 수 없는 문자(널 문자 등)가 들어 있습니다. 해당 문자를 지워 주세요.';

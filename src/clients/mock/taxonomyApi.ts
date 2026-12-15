@@ -1,4 +1,4 @@
-import { normalizeText } from '../../domain/text';
+import { hasUnstorableChar, INVALID_CHARACTER, normalizeText } from '../../domain/text';
 import {
   CATEGORY_ICON_CODES,
   TAXONOMY_CODE_PATTERN,
@@ -37,7 +37,9 @@ function toLabel(record: MockLabelRecord, state: MockState): AdminLabel {
 }
 
 function checkCommon(input: { name?: string }, errors: ApiFieldError[]) {
-  if (input.name !== undefined && normalizeText(input.name) === '') errors.push({ field: 'name', code: 'REQUIRED' });
+  if (hasUnstorableChar(input.name)) errors.push({ field: 'name', code: INVALID_CHARACTER });
+  else if (input.name !== undefined && normalizeText(input.name) === '')
+    errors.push({ field: 'name', code: 'REQUIRED' });
 }
 
 function checkCategory(input: CategoryUpdate, errors: ApiFieldError[]) {

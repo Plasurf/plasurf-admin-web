@@ -166,6 +166,21 @@ describe('mock 노출 제한·해제', () => {
     });
   });
 
+  it('판단 근거에 저장할 수 없는 문자가 있으면 거절한다', async () => {
+    const backend = await signedIn();
+    const fake = target(backend, 'plasurf.official');
+    const error = await failure(
+      backend.moderation.createAction({
+        targetType: 'profile',
+        targetId: fake,
+        actionType: 'restrictVisibility',
+        reason: '사칭 \uD83D',
+      }),
+    );
+    expect(error.code).toBe('MODERATION_INVALID');
+    expect(error.fieldErrors).toContainEqual({ field: 'reason', code: 'INVALID_CHARACTER' });
+  });
+
   it('이력 조회는 대상이 필요하고, activeOnly면 생략할 수 있다', async () => {
     const backend = await signedIn();
     expect((await failure(backend.moderation.listActions({}))).status).toBe(400);

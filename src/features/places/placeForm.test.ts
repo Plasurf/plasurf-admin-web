@@ -192,4 +192,19 @@ describe('장소 소개', () => {
       expect.stringMatching(/^description:소개는 500자 이하/),
     ]);
   });
+
+  it('저장할 수 없는 문자가 있으면 값을 고치지 않고 막는다', () => {
+    const values = toFormValues(original);
+    expect(issues({ ...values, name: '오브젝트\u0000룸', description: '소개 \uD83D' })).toEqual([
+      expect.stringMatching(/^name:저장할 수 없는 문자/),
+      expect.stringMatching(/^description:저장할 수 없는 문자/),
+    ]);
+    expect(
+      issues({
+        ...values,
+        photos: [...values.photos, { kind: 'new', uploadId: 'u1', url: 'data:u1', source: '\u0000' }],
+      }),
+    ).toEqual([expect.stringMatching(/^photos:사진 출처에 저장할 수 없는 문자/)]);
+    expect(issues({ ...values, description: '이모지 😀는 괜찮다' })).toEqual([]);
+  });
 });
