@@ -32,6 +32,7 @@
 - **분류 코드**: 형식 `^[a-z][a-z0-9_]{1,31}$`(`code`의 `FORMAT`), 중복은 `409 CODE_DUPLICATE`(`code`의 `DUPLICATE`).
 - **초대 입력 오류**: 이메일 형식은 `400 VALIDATION_FAILED`, 역할 오류만 `400 ADMIN_INVALID`.
 - **링크 사전 확인**: `POST /auth/link-validations { purpose, token }` → `200 { expiresAt, email? }`, 쓸 수 없으면 `404 LINK_INVALID`. 링크를 소비하지 않고 발급자의 현재 초대 권한까지 확인한다.
+- **이메일 링크**: `/invitation#token=<token>`, `/password-reset/confirm#token=<token>`. 토큰은 프래그먼트에서 읽어 메모리에 두고 주소에서 지운다. 이미 발급한 `?token=` 링크도 만료될 때까지 읽는다.
 
 ## 아직 맞지 않는 것
 
