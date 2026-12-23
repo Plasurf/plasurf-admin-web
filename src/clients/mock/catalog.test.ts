@@ -158,9 +158,29 @@ describe('mock 분류', () => {
     const format = await failure(
       backend.taxonomy.createCategory({ code: 'Dessert', name: '디저트', iconCode: 'coffee' }),
     );
-    expect(format.fieldErrors).toContainEqual({ field: 'code', code: 'FORMAT' });
+    expect(format.fieldErrors).toContainEqual({ field: 'code', code: 'INVALID_FORMAT' });
     const dup = await failure(backend.taxonomy.createCategory({ code: 'cafe', name: '카페2', iconCode: 'coffee' }));
     expect(dup.status).toBe(409);
+    // 수정 경로의 코드 형식 오류는 404가 아니라 fieldErrors 없는 400이다.
+    const path = await failure(backend.taxonomy.updateLabel('Bad-Code', { name: 'x' }));
+    expect([path.status, path.code, path.fieldErrors]).toEqual([400, 'VALIDATION_FAILED', []]);
+  });
+
+  it('아이콘 코드: 생략은 VALIDATION_FAILED, 지원 목록 밖은 UNSUPPORTED_VALUE', async () => {
+    const backend = await signedIn();
+    const missing = await failure(
+      backend.taxonomy.createCategory({ code: 'dessert', name: '디저트' } as Parameters<
+        typeof backend.taxonomy.createCategory
+      >[0]),
+    );
+    expect([missing.code, missing.fieldErrors]).toEqual(['VALIDATION_FAILED', []]);
+    const unknown = await failure(
+      backend.taxonomy.createCategory({ code: 'dessert', name: '디저트', iconCode: 'cake' }),
+    );
+    expect([unknown.code, unknown.fieldErrors]).toEqual([
+      'TAXONOMY_INVALID',
+      [{ field: 'iconCode', code: 'UNSUPPORTED_VALUE' }],
+    ]);
   });
 
   it('이름에 저장할 수 없는 문자가 있으면 거절한다', async () => {

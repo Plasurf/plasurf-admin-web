@@ -195,6 +195,131 @@ describe('mock 노출 제한·해제', () => {
   });
 });
 
+describe('mock 조치 작성 오류', () => {
+  type Input = Parameters<Awaited<ReturnType<typeof signedIn>>['moderation']['createAction']>[0];
+
+  it('없거나 삭제된 대상의 제한은 409 MODERATION_CONFLICT', async () => {
+    const backend = await signedIn();
+    const missing = await failure(
+      backend.moderation.createAction({
+        targetType: 'post',
+        targetId: '00000000-0000-4000-8000-00000000ffff',
+        actionType: 'restrictVisibility',
+        reason: '확인',
+      }),
+    );
+    expect([missing.status, missing.code]).toEqual([409, 'MODERATION_CONFLICT']);
+  });
+
+  it('해제에 원래 제한 ID가 없으면 REQUIRED, 제한에 넣으면 NOT_ALLOWED', async () => {
+    const backend = await signedIn();
+    const spam = target(backend, 'daily.deal');
+    const [active] = (await backend.moderation.listActions({ activeOnly: true })).items;
+    const required = await failure(
+      backend.moderation.createAction({
+        targetType: 'profile',
+        targetId: spam,
+        actionType: 'releaseVisibility',
+        reason: '재검토',
+      }),
+    );
+    expect([required.status, required.code, required.fieldErrors]).toEqual([
+      400,
+      'MODERATION_INVALID',
+      [{ field: 'reversesActionId', code: 'REQUIRED' }],
+    ]);
+    const notAllowed = await failure(
+      backend.moderation.createAction({
+        targetType: 'profile',
+        targetId: target(backend, 'plasurf.official'),
+        actionType: 'restrictVisibility',
+        reason: '사칭',
+        reversesActionId: active!.id,
+      }),
+    );
+    expect(notAllowed.fieldErrors).toEqual([{ field: 'reversesActionId', code: 'NOT_ALLOWED' }]);
+  });
+
+  it('허용하지 않는 대상 유형·조치 유형은 UNSUPPORTED_VALUE', async () => {
+    const backend = await signedIn();
+    const error = await failure(
+      backend.moderation.createAction({
+        targetType: 'place',
+        targetId: target(backend, 'plasurf.official'),
+        actionType: 'delete',
+        reason: '확인',
+      } as unknown as Input),
+    );
+    expect([error.code, error.fieldErrors]).toEqual([
+      'MODERATION_INVALID',
+      [
+        { field: 'targetType', code: 'UNSUPPORTED_VALUE' },
+        { field: 'actionType', code: 'UNSUPPORTED_VALUE' },
+      ],
+    ]);
+  });
+
+  it('조치 이력 조회 조건 오류는 fieldErrors가 없다', async () => {
+    const backend = await signedIn();
+    const error = await failure(backend.moderation.listActions({ targetId: target(backend, 'daily.deal') }));
+    expect([error.code, error.fieldErrors]).toEqual(['VALIDATION_FAILED', []]);
+    const both = await failure(backend.moderation.listActions({ activeOnly: true, targetId: 'x' }));
+    expect(both.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('mock 보관 기한이 지난 기록', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('기한이 지난 신고는 파기 전에도 목록·상세·수·증빙·근거 선택에서 뺀다', async () => {
+    let now = Date.now();
+    const backend = createMockBackend({ now: () => now });
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    const fake = target(backend, 'plasurf.official');
+    const [report] = (await backend.moderation.listReports({ targetType: 'profile', targetId: fake })).items;
+    const before = await backend.moderation.getDashboardSummary();
+
+    now = Date.parse(report!.retainUntil!) + 1;
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    const reports = await backend.moderation.listReports({ targetType: 'profile', targetId: fake });
+    expect(reports.items.some((r) => r.id === report!.id)).toBe(false);
+    expect((await failure(backend.moderation.getReport(report!.id))).status).toBe(404);
+    expect((await failure(backend.moderation.getSnapshot(report!.snapshotId))).status).toBe(404);
+    const counts = await backend.moderation.getReportCounts('profile', fake);
+    expect(counts.reportCount).toBe(reports.items.length);
+    const after = await backend.moderation.getDashboardSummary();
+    expect(after.unrestrictedReportTargetCount).toBeLessThanOrEqual(before.unrestrictedReportTargetCount);
+    const link = await failure(
+      backend.moderation.createAction({
+        targetType: 'profile',
+        targetId: fake,
+        actionType: 'restrictVisibility',
+        reason: '사칭',
+        reportIds: [report!.id],
+      }),
+    );
+    expect(link.fieldErrors).toEqual([{ field: 'reportIds', code: 'NOT_LINKABLE' }]);
+  });
+
+  it('기한이 지난 조치는 이력에서 빼고, 적용 중인 제한은 남긴다', async () => {
+    let now = Date.now();
+    const backend = createMockBackend({ now: () => now });
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    const rude = backend
+      .getState()
+      .contents.find((c) => c.type === 'review' && c.ownerProfileId === target(backend, 'angry.foodie'))!;
+    const history = (await backend.moderation.listActions({ targetType: 'review', targetId: rude.id })).items;
+    const ended = history.find((a) => a.actionType === 'restrictVisibility')!;
+    const activeBefore = (await backend.moderation.listActions({ activeOnly: true })).items.length;
+
+    now = Date.parse(ended.retainUntil!) + DAY;
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    const later = (await backend.moderation.listActions({ targetType: 'review', targetId: rude.id })).items;
+    expect(later).toEqual([]);
+    expect((await backend.moderation.listActions({ activeOnly: true })).items).toHaveLength(activeBefore);
+  });
+});
+
 describe('mock 보관 기한', () => {
   const DAY = 24 * 60 * 60 * 1000;
   const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);

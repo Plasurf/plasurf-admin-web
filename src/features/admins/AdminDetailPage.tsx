@@ -1,3 +1,4 @@
+import { isApiError } from '../../clients/errors';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { Badge, Box, Button, Group, List, Modal, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
@@ -69,7 +70,16 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
                   '재발급을 요청했습니다. 메일 발송 접수가 확인되면 새 링크가 활성화되고 이전 링크는 폐기됩니다.',
               },
         ),
-      onError: () => notifications.show({ color: 'red', message: '초대 링크를 재발급하지 못했습니다.' }),
+      // 409 ADMIN_NOT_INVITED: 그사이 계정이 활성화됐다. 재발급 후 상세를 다시 읽어 최신 상태를 보여준다.
+      onError: (error) =>
+        notifications.show(
+          isApiError(error) && error.code === 'ADMIN_NOT_INVITED'
+            ? {
+                color: 'blue',
+                message: '이미 활성화된 계정이라 초대 링크를 보내지 않았습니다. 최신 상태를 불러왔습니다.',
+              }
+            : { color: 'red', message: '초대 링크를 재발급하지 못했습니다.' },
+        ),
     });
 
   const invitation = account.status === 'invited' ? invitationText(account) : null;

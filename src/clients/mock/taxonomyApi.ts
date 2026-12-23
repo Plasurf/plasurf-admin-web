@@ -22,6 +22,19 @@ const duplicate = () =>
     fieldErrors: [{ field: 'code', code: 'DUPLICATE' }],
   });
 const notFound = () => new ApiError(404, 'NOT_FOUND', '대상을 찾을 수 없습니다.');
+/** 요청 형식 오류(필수 값 누락·타입 불일치·경로 코드 형식). fieldErrors는 생략한다. */
+const validationFailed = () => new ApiError(400, 'VALIDATION_FAILED', '요청 값을 확인해 주세요.');
+
+/** 등록 본문의 code. 문자열이 아니면 형식 오류, 규칙 위반은 INVALID_FORMAT (design/api/admin.md#분류-코드-형식과-오류) */
+function checkCode(code: unknown, errors: ApiFieldError[]) {
+  if (typeof code !== 'string') throw validationFailed();
+  if (!TAXONOMY_CODE_PATTERN.test(code)) errors.push({ field: 'code', code: 'INVALID_FORMAT' });
+}
+
+/** 수정 경로의 코드 형식이 맞지 않으면 404가 아니라 400 VALIDATION_FAILED다. */
+function checkPathCode(code: string) {
+  if (!TAXONOMY_CODE_PATTERN.test(code)) throw validationFailed();
+}
 
 function toCategory(record: MockCategoryRecord, state: MockState): AdminCategory {
   const using = state.places.filter((p) => p.categoryCodes.includes(record.code));
@@ -42,13 +55,16 @@ function checkCommon(input: { name?: string }, errors: ApiFieldError[]) {
     errors.push({ field: 'name', code: 'REQUIRED' });
 }
 
-function checkCategory(input: CategoryUpdate, errors: ApiFieldError[]) {
+/**
+ * 카테고리 아이콘 코드 (design/api/admin.md#카테고리-아이콘-코드)
+ * 등록에서 생략하거나 문자열이 아니면 VALIDATION_FAILED, 지원 목록 밖의 문자열은 iconCode UNSUPPORTED_VALUE.
+ */
+function checkCategory(input: CategoryUpdate, errors: ApiFieldError[], creating: boolean) {
+  if ((creating || input.iconCode !== undefined) && typeof input.iconCode !== 'string') throw validationFailed();
+  if (input.sortOrder !== undefined && !Number.isInteger(input.sortOrder)) throw validationFailed();
   checkCommon(input, errors);
   if (input.iconCode !== undefined && !(CATEGORY_ICON_CODES as readonly string[]).includes(input.iconCode)) {
-    errors.push({ field: 'iconCode', code: 'INVALID' });
-  }
-  if (input.sortOrder !== undefined && !Number.isInteger(input.sortOrder)) {
-    errors.push({ field: 'sortOrder', code: 'INVALID' });
+    errors.push({ field: 'iconCode', code: 'UNSUPPORTED_VALUE' });
   }
 }
 
@@ -70,8 +86,8 @@ export function createTaxonomyApi(store: MockStore) {
       await store.respond();
       requirePermission(store, 'taxonomy:manage');
       const errors: ApiFieldError[] = [];
-      if (!TAXONOMY_CODE_PATTERN.test(input.code)) errors.push({ field: 'code', code: 'FORMAT' });
-      checkCategory({ ...input, name: input.name }, errors);
+      checkCode(input.code, errors);
+      checkCategory(input, errors, true);
       if (errors.length) throw invalid(errors);
       if (store.getState().categories.some((c) => c.code === input.code)) throw duplicate();
       const record: MockCategoryRecord = {
@@ -90,9 +106,10 @@ export function createTaxonomyApi(store: MockStore) {
     async updateCategory(code: string, input: CategoryUpdate): Promise<AdminCategory> {
       await store.respond();
       requirePermission(store, 'taxonomy:manage');
+      checkPathCode(code);
       if (!store.getState().categories.some((c) => c.code === code)) throw notFound();
       const errors: ApiFieldError[] = [];
-      checkCategory(input, errors);
+      checkCategory(input, errors, false);
       if (errors.length) throw invalid(errors);
       // 대표로 쓰는 장소가 있으면 비활성화할 수 없다. 일반 카테고리로만 붙은 장소는 그대로 둔다.
       const state = store.getState();
@@ -136,7 +153,7 @@ export function createTaxonomyApi(store: MockStore) {
       await store.respond();
       requirePermission(store, 'taxonomy:manage');
       const errors: ApiFieldError[] = [];
-      if (!TAXONOMY_CODE_PATTERN.test(input.code)) errors.push({ field: 'code', code: 'FORMAT' });
+      checkCode(input.code, errors);
       checkCommon(input, errors);
       if (errors.length) throw invalid(errors);
       if (store.getState().labels.some((l) => l.code === input.code)) throw duplicate();
@@ -154,6 +171,7 @@ export function createTaxonomyApi(store: MockStore) {
     async updateLabel(code: string, input: LabelUpdate): Promise<AdminLabel> {
       await store.respond();
       requirePermission(store, 'taxonomy:manage');
+      checkPathCode(code);
       if (!store.getState().labels.some((l) => l.code === code)) throw notFound();
       const errors: ApiFieldError[] = [];
       checkCommon(input, errors);

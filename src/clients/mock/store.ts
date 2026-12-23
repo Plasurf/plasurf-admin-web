@@ -69,9 +69,16 @@ export interface MockEmail {
   sentAt: string;
 }
 
+/** 로그인 실패 집계 한 행 (design/authentication.md#로그인-실패-제한의 login_throttles) */
 export interface MockLoginThrottle {
-  failures: number;
-  lockedUntil: number | null;
+  /** 15분 집계 구간의 시작 시각 */
+  windowStartedAt: number;
+  failureCount: number;
+  /** 차단될 때마다 1씩 오른다. 대기시간 = 첫 대기 × 2^(penaltyLevel - 1) */
+  penaltyLevel: number;
+  blockedUntil: number | null;
+  /** 마지막 실패 후 24시간과 blockedUntil 중 늦은 시각. 지나면 행을 지운다(penaltyLevel도 처음으로). */
+  expiresAt: number;
 }
 
 export interface MockCategoryRecord {
@@ -201,7 +208,9 @@ export interface MockState {
   /** 브라우저의 관리자 세션 쿠키 역할 */
   currentSessionId: string | null;
   failureMode: MockFailureMode;
-  /** 정규화한 이메일별 로그인 실패 집계 */
+  /**
+   * 로그인 실패 집계. 키는 `account:<정규화 이메일>`과 `source`(브라우저 하나를 접속 출처 하나로 취급).
+   */
   throttles: Record<string, MockLoginThrottle>;
   /**
    * 직전 60분의 비밀번호 재설정 요청 집계. 브라우저 하나를 접속 출처 하나로 취급한다.
@@ -258,6 +267,8 @@ export function createMockStore(
         resetRequestLog?: Partial<MockState['resetRequestLog']> & { requester?: number[] };
       };
       const loaded = { ...seed({ now }), ...saved };
+      // 예전 형식(연속 실패 수만 센 집계)은 버린다.
+      if (Object.values(loaded.throttles ?? {}).some((t) => !('penaltyLevel' in t))) loaded.throttles = {};
       if (resetRequestLog) {
         loaded.resetRequestLog = {
           source: resetRequestLog.source ?? resetRequestLog.requester ?? [],

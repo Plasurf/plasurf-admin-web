@@ -248,16 +248,18 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
 
           <Section title="로그인 시도 제한">
             <Text size="xs" c="dimmed">
-              연속 5회 실패하면 30초 대기, 이후 실패마다 두 배(최대 15분).
+              15분 안에 이메일 기준 5회 실패하면 5분(최대 30분), 이 브라우저(접속 출처) 기준 20회 실패하면 15분(최대
+              1시간) 차단. 반복 차단마다 두 배.
             </Text>
             {lockedThrottles.length === 0 ? (
               <Text size="sm">실패 기록 없음</Text>
             ) : (
-              lockedThrottles.map(([email, throttle]) => (
-                <Text key={email} size="sm">
-                  {email} · 실패 {throttle.failures}회
-                  {throttle.lockedUntil && throttle.lockedUntil > Date.now()
-                    ? ` · ${new Date(throttle.lockedUntil).toLocaleTimeString()}까지 제한`
+              lockedThrottles.map(([key, throttle]) => (
+                <Text key={key} size="sm">
+                  {key === 'source' ? '접속 출처(이 브라우저)' : key.replace(/^account:/, '')} · 실패{' '}
+                  {throttle.failureCount}회 · 차단 {throttle.penaltyLevel}번
+                  {throttle.blockedUntil && throttle.blockedUntil > Date.now()
+                    ? ` · ${new Date(throttle.blockedUntil).toLocaleTimeString()}까지 제한`
                     : ''}
                 </Text>
               ))

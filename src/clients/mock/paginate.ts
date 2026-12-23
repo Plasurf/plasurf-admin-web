@@ -10,9 +10,7 @@ import type { Page, PageParams } from '../ports/common';
 export function paginate<T>(items: T[], params: PageParams = {}, defaultLimit = 20): Page<T> {
   const limit = params.limit ?? defaultLimit;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-    throw new ApiError(400, 'VALIDATION_FAILED', '요청 값을 확인해 주세요.', {
-      fieldErrors: [{ field: 'limit', code: 'OUT_OF_RANGE' }],
-    });
+    throw new ApiError(400, 'VALIDATION_FAILED', '요청 값을 확인해 주세요.');
   }
   let offset = 0;
   if (params.cursor != null) {
