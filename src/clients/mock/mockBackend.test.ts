@@ -32,22 +32,45 @@ describe('mock 관리자 인증', () => {
     expect([unknown.status, unknown.code]).toEqual([401, 'INVALID_CREDENTIALS']);
   });
 
-  it('연속 5회 실패하면 대기시간을 늘려가며 제한한다', async () => {
+  it('15분 안에 이메일 기준 5회 실패하면 5분, 반복마다 두 배로 차단한다', async () => {
     let now = 1_000_000;
     const backend = createMockBackend({ now: () => now });
     const attempt = () => failure(backend.auth.login({ email: 'owner@plasurf.test', password: 'wrong password!!' }));
 
+    // 기준에 닿은 다섯 번째 실패도 401이고, 다음 요청부터 429다.
     for (let i = 0; i < 5; i += 1) expect((await attempt()).status).toBe(401);
     const locked = await attempt();
-    expect([locked.status, locked.retryAfterSeconds]).toEqual([429, 30]);
+    expect([locked.status, locked.code, locked.retryAfterSeconds]).toEqual([429, 'LOGIN_RATE_LIMITED', 300]);
 
-    now += 30_000;
-    expect((await attempt()).status).toBe(401); // 6번째 실패 → 60초
-    expect((await attempt()).retryAfterSeconds).toBe(60);
+    now += 5 * 60_000;
+    for (let i = 0; i < 5; i += 1) expect((await attempt()).status).toBe(401);
+    expect((await attempt()).retryAfterSeconds).toBe(600); // 두 번째 차단 → 10분
 
-    now += 60_000;
+    now += 10 * 60_000;
     await backend.auth.login({ email: 'owner@plasurf.test', password: MOCK_PASSWORD });
-    expect(backend.getState().throttles).toEqual({});
+    // 성공은 이메일 집계만 지우고 접속 출처 집계는 남긴다.
+    expect(Object.keys(backend.getState().throttles)).toEqual(['source']);
+  });
+
+  it('15분 집계 구간이 지나면 실패 수를 새로 센다', async () => {
+    let now = 1_000_000;
+    const backend = createMockBackend({ now: () => now });
+    const attempt = () => failure(backend.auth.login({ email: 'owner@plasurf.test', password: 'wrong password!!' }));
+    for (let i = 0; i < 4; i += 1) await attempt();
+    now += 15 * 60_000;
+    await attempt();
+    expect((await attempt()).status).toBe(401);
+  });
+
+  it('접속 출처 기준 20회 실패하면 이메일과 관계없이 15분 차단한다', async () => {
+    const now = 1_000_000;
+    const backend = createMockBackend({ now: () => now });
+    for (let i = 0; i < 20; i += 1) {
+      const error = await failure(backend.auth.login({ email: `user${i}@plasurf.test`, password: 'wrong password!!' }));
+      expect(error.status).toBe(401);
+    }
+    const locked = await failure(backend.auth.login({ email: 'owner@plasurf.test', password: MOCK_PASSWORD }));
+    expect([locked.status, locked.code, locked.retryAfterSeconds]).toEqual([429, 'LOGIN_RATE_LIMITED', 900]);
   });
 
   it('역할 변경은 다음 요청에 반영된다', async () => {

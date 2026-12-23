@@ -34,7 +34,7 @@ import { mockReverseGeocode } from './geocoding';
 import { paginate } from './paginate';
 import type { MockPhotoRecord, MockPhotoUploadRecord, MockPlaceRecord, MockState, MockStore } from './store';
 
-const notFound = () => new ApiError(404, 'PLACE_NOT_FOUND', '장소를 찾을 수 없습니다.');
+const notFound = () => new ApiError(404, 'NOT_FOUND', '장소를 찾을 수 없습니다.');
 
 function categoryRef(state: MockState, code: string): CategoryRef {
   const category = state.categories.find((c) => c.code === code);

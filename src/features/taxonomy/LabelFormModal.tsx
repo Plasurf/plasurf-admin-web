@@ -12,7 +12,7 @@ import { taxonomyErrorMessage } from './messages';
 import { useSaveLabel } from './queries';
 
 const schema = z.object({
-  code: z.string().regex(TAXONOMY_CODE_PATTERN, taxonomyErrorMessage('code', 'FORMAT')),
+  code: z.string().regex(TAXONOMY_CODE_PATTERN, taxonomyErrorMessage('code', 'INVALID_FORMAT')),
   name: z
     .string()
     .refine((v) => !hasUnstorableChar(v), INVALID_CHARACTER_MESSAGE)

@@ -62,7 +62,7 @@ export function createAdminsApi(store: MockStore) {
       const email = params.email ? normalizeEmail(params.email) : null;
       const sorted = [...state.admins]
         .filter((a) => !email || a.email === email)
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.email.localeCompare(b.email));
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
       return paginate(
         sorted.map((a) => toSummary(a, state, now())),
         params,
@@ -114,18 +114,18 @@ export function createAdminsApi(store: MockStore) {
       await store.respond();
       const actor = requirePermission(store, 'admins:manage');
       const email = normalizeEmail(input.email);
-      const roles = [...new Set(input.roleCodes)];
-      // 이메일 형식 오류는 요청 형식 오류(400 VALIDATION_FAILED)다. ADMIN_INVALID는 roleCodes 오류만 쓴다.
+      const roles = input.roleCodes;
+      // 이메일 형식 오류는 요청 형식 오류(400 VALIDATION_FAILED, fieldErrors 생략)다. ADMIN_INVALID는 roleCodes 오류만 쓴다.
       if (!EMAIL_PATTERN.test(email)) {
-        throw new ApiError(400, 'VALIDATION_FAILED', '이메일 형식을 확인해 주세요.', {
-          fieldErrors: [{ field: 'email', code: 'FORMAT' }],
-        });
+        throw new ApiError(400, 'VALIDATION_FAILED', '이메일 형식을 확인해 주세요.');
       }
       const fieldErrors = [];
-      // 역할 배열이 비었거나 부여할 수 없는 역할이 있으면 400 ADMIN_INVALID
+      // 역할 배열이 비었거나, 부여할 수 없는 역할이 있거나, 같은 역할이 반복되면 400 ADMIN_INVALID
       if (roles.length === 0) fieldErrors.push({ field: 'roleCodes', code: 'REQUIRED' });
       else if (roles.some((r) => !(GRANTABLE_ROLES as readonly string[]).includes(r))) {
-        fieldErrors.push({ field: 'roleCodes', code: 'NOT_GRANTABLE' });
+        fieldErrors.push({ field: 'roleCodes', code: 'UNSUPPORTED_VALUE' });
+      } else if (new Set(roles).size !== roles.length) {
+        fieldErrors.push({ field: 'roleCodes', code: 'DUPLICATE' });
       }
       if (fieldErrors.length) throw new ApiError(400, 'ADMIN_INVALID', '입력값을 확인해 주세요.', { fieldErrors });
       // 이메일은 대소문자를 구분하지 않고 고유하다.
@@ -162,7 +162,7 @@ export function createAdminsApi(store: MockStore) {
       const target = store.getState().admins.find((a) => a.id === adminId);
       if (!target) throw notFound();
       if (target.status !== 'INVITED') {
-        throw new ApiError(409, 'ADMIN_ALREADY_ACTIVE', '이미 활성화된 계정에는 초대 링크를 보내지 않습니다.');
+        throw new ApiError(409, 'ADMIN_NOT_INVITED', '이미 활성화된 계정에는 초대 링크를 보내지 않습니다.');
       }
       store.update((draft) => {
         issueToken(draft, now(), adminId, 'INVITATION', actor.id);

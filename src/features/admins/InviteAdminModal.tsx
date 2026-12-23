@@ -70,13 +70,18 @@ export function InviteAdminModal({
           onInvited?.(account.id);
         },
         onError: async (error, variables) => {
+          // 이메일 형식 오류는 fieldErrors 없는 400 VALIDATION_FAILED로 온다. 코드로 알아보고 이메일 칸에 표시한다.
+          if (isEmailFormatError(error)) {
+            form.setError('email', { message: '이메일 형식을 확인해 주세요.' }, { shouldFocus: true });
+            return;
+          }
           const handled = applyServerFieldErrors(error, form.setError, {
-            messages: (field, code) =>
-              field === 'roleCodes'
-                ? code === 'REQUIRED'
-                  ? '역할을 하나 이상 골라 주세요.'
-                  : '부여할 수 없는 역할입니다.'
-                : '이메일 형식을 확인해 주세요.',
+            messages: (_field, code) =>
+              code === 'REQUIRED'
+                ? '역할을 하나 이상 골라 주세요.'
+                : code === 'DUPLICATE'
+                  ? '같은 역할을 두 번 고를 수 없습니다.'
+                  : '부여할 수 없는 역할입니다.',
           });
           if (handled) return;
           // 중복이거나 응답을 받지 못했으면(일시 장애 포함) 같은 이메일의 계정이 있는지 확인한다.
@@ -98,7 +103,10 @@ export function InviteAdminModal({
   };
 
   const showGenericError =
-    !!invite.error && !lookup && !(isApiError(invite.error) && invite.error.fieldErrors.length > 0);
+    !!invite.error &&
+    !lookup &&
+    !isEmailFormatError(invite.error) &&
+    !(isApiError(invite.error) && invite.error.fieldErrors.length > 0);
 
   return (
     <Modal opened onClose={onClose} title="관리자 초대" centered>
@@ -198,4 +206,9 @@ function LookupNotice({ lookup, onOpen }: { lookup: Lookup; onOpen: (adminId: st
       </Stack>
     </Alert>
   );
+}
+
+/** 초대 요청의 400 VALIDATION_FAILED. 화면이 이메일 형식을 먼저 검사하므로 남는 경우는 서버의 이메일 형식 판정이다. */
+function isEmailFormatError(error: unknown): boolean {
+  return isApiError(error) && error.status === 400 && error.code === 'VALIDATION_FAILED';
 }

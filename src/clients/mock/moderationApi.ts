@@ -1,5 +1,6 @@
 import {
   MODERATION_REASON_MAX_LENGTH,
+  REPORT_TARGET_TYPES,
   canLinkReport,
   type AdminReportDetail,
   type AdminReportSummary,
@@ -23,8 +24,9 @@ import { paginate } from './paginate';
 import type { MockModerationAction, MockReport, MockReportSnapshot, MockState, MockStore } from './store';
 
 const notFound = (what: string) => new ApiError(404, 'NOT_FOUND', `${what}을(를) 찾을 수 없습니다.`);
-const validationFailed = (field: string) =>
-  new ApiError(400, 'VALIDATION_FAILED', '요청 값을 확인해 주세요.', { fieldErrors: [{ field, code: 'REQUIRED' }] });
+/** 요청 형식 오류. fieldErrors는 생략한다. */
+const validationFailed = () => new ApiError(400, 'VALIDATION_FAILED', '요청 값을 확인해 주세요.');
+const ACTION_TYPES: readonly string[] = ['restrictVisibility', 'releaseVisibility'];
 const conflict = (message: string) => new ApiError(409, 'MODERATION_CONFLICT', message);
 const invalid = (fieldErrors: ApiFieldError[]) =>
   new ApiError(400, 'MODERATION_INVALID', '입력값을 확인해 주세요.', { fieldErrors });
@@ -50,6 +52,21 @@ function actionRetainUntil(state: MockState, action: MockModerationAction): stri
 function reportRetainUntil(state: MockState, report: MockReport): string | null {
   const linked = state.moderationActions.filter((a) => a.reportIds.includes(report.id));
   return latestRetention([addRetention(report.createdAt), ...linked.map((a) => actionRetainUntil(state, a))]);
+}
+
+/**
+ * 보관 중인지 (design/api/admin.md#신고와-조치의-보관-기한)
+ * 기한이 null이면 계속 보관 중, 날짜가 있으면 그 시각이 기준 시각보다 늦을 때만 보관 중이다.
+ * 만료된 기록은 파기 전에도 목록·상세·집계·조치 이력·근거 선택에서 뺀다.
+ */
+const isRetained = (retainUntil: string | null, now: number) => retainUntil === null || Date.parse(retainUntil) > now;
+
+function retainedReports(state: MockState, now: number): MockReport[] {
+  return state.reports.filter((r) => isRetained(reportRetainUntil(state, r), now));
+}
+
+function isActionRetained(state: MockState, action: MockModerationAction, now: number): boolean {
+  return isRetained(actionRetainUntil(state, action), now);
 }
 
 function toReportSummary(state: MockState, report: MockReport): AdminReportSummary {
@@ -104,9 +121,9 @@ function targetPreview(state: MockState, type: ReportTargetType, targetId: strin
 /** 정렬 순서: post → profile → review (대상 유형 오름차순) */
 const TARGET_TYPE_ORDER: Record<ReportTargetType, number> = { post: 0, profile: 1, review: 2 };
 
-function targetSummaries(state: MockState): ReportTargetSummary[] {
+function targetSummaries(state: MockState, now: number): ReportTargetSummary[] {
   const groups = new Map<string, { type: ReportTargetType; id: string; reports: MockReport[] }>();
-  for (const report of state.reports) {
+  for (const report of retainedReports(state, now)) {
     const snapshot = snapshotOf(state, report);
     const key = `${snapshot.targetType}:${snapshot.targetId}`;
     const group = groups.get(key) ?? { type: snapshot.targetType, id: snapshot.targetId, reports: [] };
@@ -144,13 +161,13 @@ function targetSummaries(state: MockState): ReportTargetSummary[] {
 }
 
 export function createModerationApi(store: MockStore) {
-  const { iso } = store;
+  const { iso, now } = store;
 
   return {
     async listTargets(params: PageParams & { targetType?: ReportTargetType; restricted?: boolean } = {}) {
       await store.respond();
       requirePermission(store, 'reports:read');
-      const items = targetSummaries(store.getState())
+      const items = targetSummaries(store.getState(), now())
         .filter((t) => !params.targetType || t.targetType === params.targetType)
         .filter((t) => params.restricted === undefined || (t.activeRestrictionId !== null) === params.restricted)
         // 최근 신고 시각 내림차순 → 대상 유형 오름차순 → 대상 ID 내림차순
@@ -167,7 +184,7 @@ export function createModerationApi(store: MockStore) {
       await store.respond();
       requirePermission(store, 'reports:read');
       const state = store.getState();
-      const items = state.reports
+      const items = retainedReports(state, now())
         .filter((r) => {
           const snapshot = snapshotOf(state, r);
           if (params.targetType && snapshot.targetType !== params.targetType) return false;
@@ -184,21 +201,23 @@ export function createModerationApi(store: MockStore) {
       await store.respond();
       requirePermission(store, 'reports:read');
       const state = store.getState();
-      const report = state.reports.find((r) => r.id === reportId);
+      const report = retainedReports(state, now()).find((r) => r.id === reportId);
       if (!report) throw notFound('신고');
       return {
         ...toReportSummary(state, report),
         reporterProfileId: report.reporterProfileId,
         targetVersion: String(snapshotOf(state, report).version),
         description: report.description,
-        actionIds: state.moderationActions.filter((a) => a.reportIds.includes(report.id)).map((a) => a.id),
+        actionIds: state.moderationActions
+          .filter((a) => a.reportIds.includes(report.id) && isActionRetained(state, a, now()))
+          .map((a) => a.id),
       };
     },
 
     async getReportCounts(targetType: ReportTargetType, targetId: string): Promise<ReportSummaryCounts> {
       await store.respond();
       requirePermission(store, 'reports:read');
-      const summary = targetSummaries(store.getState()).find(
+      const summary = targetSummaries(store.getState(), now()).find(
         (t) => t.targetType === targetType && t.targetId === targetId,
       );
       return {
@@ -212,8 +231,12 @@ export function createModerationApi(store: MockStore) {
     async getSnapshot(snapshotId: string): Promise<ReportSnapshot> {
       await store.respond();
       requirePermission(store, 'reports:read');
-      const snapshot = store.getState().snapshots.find((s) => s.id === snapshotId);
-      if (!snapshot) throw notFound('증빙');
+      const state = store.getState();
+      const snapshot = state.snapshots.find((s) => s.id === snapshotId);
+      // 참조하는 신고 중 보관 중인 신고가 하나 이상 있을 때만 제공한다.
+      if (!snapshot || !retainedReports(state, now()).some((r) => r.snapshotId === snapshotId)) {
+        throw notFound('증빙');
+      }
       return {
         id: snapshot.id,
         targetType: snapshot.targetType,
@@ -230,10 +253,12 @@ export function createModerationApi(store: MockStore) {
       await store.respond();
       requirePermission(store, 'reports:read');
       // 조회 조건 오류는 공통 400 VALIDATION_FAILED다(MODERATION_INVALID는 조치 작성 입력 오류).
-      if (params.targetId && !params.targetType) throw validationFailed('targetType');
-      if (!params.activeOnly && !(params.targetType && params.targetId)) throw validationFailed('targetId');
+      // targetId만 보내면 항상 400, 전체 이력은 대상 유형과 ID가 모두 필요하다.
+      if (params.targetId && !params.targetType) throw validationFailed();
+      if (!params.activeOnly && !(params.targetType && params.targetId)) throw validationFailed();
       const state = store.getState();
       const items = state.moderationActions
+        .filter((a) => isActionRetained(state, a, now()))
         .filter((a) => !params.targetType || a.targetType === params.targetType)
         .filter((a) => !params.targetId || a.targetId === params.targetId)
         .filter((a) => !params.activeOnly || (a.actionType === 'restrictVisibility' && !a.endedAt))
@@ -252,7 +277,7 @@ export function createModerationApi(store: MockStore) {
       requirePermission(store, 'reports:read');
       const state = store.getState();
       return {
-        unrestrictedReportTargetCount: targetSummaries(state).filter((t) => !t.activeRestrictionId).length,
+        unrestrictedReportTargetCount: targetSummaries(state, now()).filter((t) => !t.activeRestrictionId).length,
         activeRestrictionCount: state.moderationActions.filter(
           (a) => a.actionType === 'restrictVisibility' && !a.endedAt,
         ).length,
@@ -264,17 +289,26 @@ export function createModerationApi(store: MockStore) {
       await store.respond();
       const admin = requirePermission(store, 'moderation:write');
       const state = store.getState();
-      const target = targetRecord(state, input.targetType, input.targetId);
-      if (!target) throw notFound('조치 대상');
-
       const errors: ApiFieldError[] = [];
+      // 허용 목록 밖의 문자열은 UNSUPPORTED_VALUE (design/api/admin.md#노출-제한-또는-해제-기록)
+      const typeSupported = (REPORT_TARGET_TYPES as readonly string[]).includes(input.targetType);
+      if (!typeSupported) errors.push({ field: 'targetType', code: 'UNSUPPORTED_VALUE' });
+      if (!ACTION_TYPES.includes(input.actionType)) errors.push({ field: 'actionType', code: 'UNSUPPORTED_VALUE' });
+      const release = input.actionType === 'releaseVisibility';
+      if (input.actionType === 'restrictVisibility' && input.reversesActionId !== undefined) {
+        errors.push({ field: 'reversesActionId', code: 'NOT_ALLOWED' });
+      }
+      if (release && input.reversesActionId === undefined) errors.push({ field: 'reversesActionId', code: 'REQUIRED' });
+
       const reason = normalizeText(input.reason ?? '');
       if (hasUnstorableChar(input.reason)) errors.push({ field: 'reason', code: INVALID_CHARACTER });
       else if (!reason) errors.push({ field: 'reason', code: 'REQUIRED' });
       else if (textLength(reason) > MODERATION_REASON_MAX_LENGTH) errors.push({ field: 'reason', code: 'TOO_LONG' });
+      // 같은 UUID는 한 번만 검증·연결한다. 새 조치를 기록하기 전 기준으로 보관 중인 신고만 연결할 수 있다.
       const reportIds = [...new Set(input.reportIds ?? [])];
-      for (const reportId of reportIds) {
-        const report = state.reports.find((r) => r.id === reportId);
+      const linkableReports = retainedReports(state, now());
+      for (const reportId of typeSupported ? reportIds : []) {
+        const report = linkableReports.find((r) => r.id === reportId);
         const snapshot = report && snapshotOf(state, report);
         const linkable =
           report &&
@@ -286,10 +320,24 @@ export function createModerationApi(store: MockStore) {
           });
         if (!linkable) errors.push({ field: 'reportIds', code: 'NOT_LINKABLE' });
       }
+
+      // 해제: 원래 제한 ID가 같은 대상의 제한을 가리켜야 한다.
+      const original =
+        release && input.reversesActionId !== undefined
+          ? state.moderationActions.find((a) => a.id === input.reversesActionId)
+          : undefined;
+      if (
+        release &&
+        input.reversesActionId !== undefined &&
+        (!original ||
+          original.actionType !== 'restrictVisibility' ||
+          original.targetType !== input.targetType ||
+          original.targetId !== input.targetId)
+      ) {
+        errors.push({ field: 'reversesActionId', code: 'NOT_FOUND' });
+      }
       if (errors.length) throw invalid(errors);
-      // 해제의 원래 제한 ID 누락은 요청 형식 오류다.
-      if (input.actionType === 'releaseVisibility' && !input.reversesActionId)
-        throw validationFailed('reversesActionId');
+      const target = targetRecord(state, input.targetType, input.targetId);
 
       const active = state.moderationActions.find(
         (a) =>
@@ -311,8 +359,9 @@ export function createModerationApi(store: MockStore) {
         endedAt: null,
       };
 
-      if (input.actionType === 'restrictVisibility') {
-        if (target.deleted) throw conflict('삭제된 대상에는 제한을 걸 수 없습니다.');
+      if (!release) {
+        // 삭제된 대상과 생성된 적이 없는 대상은 같은 충돌 응답이다.
+        if (!target || target.deleted) throw conflict('현재 존재하지 않는 대상에는 제한을 걸 수 없습니다.');
         // 활성 제한은 대상별로 최대 하나
         if (active) throw conflict('이미 노출 제한이 적용 중입니다.');
         store.update((draft) => {
@@ -321,17 +370,7 @@ export function createModerationApi(store: MockStore) {
         return toAction(store.getState(), action);
       }
 
-      // 해제: 같은 대상의 현재 유효한 제한을 가리켜야 한다.
-      const original = state.moderationActions.find((a) => a.id === input.reversesActionId);
-      if (
-        !original ||
-        original.actionType !== 'restrictVisibility' ||
-        original.targetType !== input.targetType ||
-        original.targetId !== input.targetId
-      ) {
-        throw invalid([{ field: 'reversesActionId', code: 'NOT_FOUND' }]);
-      }
-      if (original.endedAt) throw conflict('이미 종료된 제한입니다.');
+      if (!original || original.endedAt) throw conflict('이미 종료된 제한입니다.');
       action.reversesActionId = original.id;
       // 원래 제한의 종료와 해제 기록을 함께 반영한다.
       store.update((draft) => {

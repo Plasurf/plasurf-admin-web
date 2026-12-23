@@ -42,17 +42,18 @@ describe('mock 관리자 초대', () => {
     expect([dup.status, dup.code]).toEqual([409, 'ADMIN_EMAIL_IN_USE']);
     expect(backend.getState().outbox.length).toBe(before); // 추가 발송 없음
     const owner = await failure(backend.adminAccounts.invite({ email: 'x@plasurf.test', roleCodes: ['OWNER'] }));
-    expect(owner.fieldErrors).toContainEqual({ field: 'roleCodes', code: 'NOT_GRANTABLE' });
+    expect(owner.fieldErrors).toContainEqual({ field: 'roleCodes', code: 'UNSUPPORTED_VALUE' });
+    const twice = await failure(
+      backend.adminAccounts.invite({ email: 'y@plasurf.test', roleCodes: ['SUPERADMIN', 'SUPERADMIN'] }),
+    );
+    expect([twice.code, twice.fieldErrors]).toEqual(['ADMIN_INVALID', [{ field: 'roleCodes', code: 'DUPLICATE' }]]);
   });
 
   it('이메일 형식 오류는 400 VALIDATION_FAILED, 역할 오류만 ADMIN_INVALID', async () => {
     const { backend } = await as('super@plasurf.test');
     const error = await failure(backend.adminAccounts.invite({ email: 'not-an-email', roleCodes: ['SUPERADMIN'] }));
-    expect([error.status, error.code, error.fieldErrors]).toEqual([
-      400,
-      'VALIDATION_FAILED',
-      [{ field: 'email', code: 'FORMAT' }],
-    ]);
+    // VALIDATION_FAILED는 fieldErrors를 생략한다.
+    expect([error.status, error.code, error.fieldErrors]).toEqual([400, 'VALIDATION_FAILED', []]);
   });
 
   it('발송 상태는 pending에서 accepted·failed·unknown으로 확정된다', async () => {
@@ -86,9 +87,18 @@ describe('mock 관리자 초대', () => {
     expect(result).toEqual({ invitationDelivery: { status: 'pending', updatedAt: expect.any(String) } });
   });
 
+  it('목록은 등록 시각 내림차순, 같으면 ID 내림차순이다', async () => {
+    const { backend } = await as('super@plasurf.test');
+    const items = (await backend.adminAccounts.list()).items;
+    const sorted = [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+    expect(items.map((a) => a.id)).toEqual(sorted.map((a) => a.id));
+    const added = await backend.adminAccounts.invite({ email: 'new@plasurf.test', roleCodes: ['SUPERADMIN'] });
+    expect((await backend.adminAccounts.list()).items[0]?.id).toBe(added.id);
+  });
+
   it('활성 계정에는 재발급하지 않는다', async () => {
     const { backend, ids } = await as('super@plasurf.test');
-    expect((await failure(backend.adminAccounts.reissueInvitation(ids.owner))).code).toBe('ADMIN_ALREADY_ACTIVE');
+    expect((await failure(backend.adminAccounts.reissueInvitation(ids.owner))).code).toBe('ADMIN_NOT_INVITED');
   });
 
   it('재발급하면 새 링크의 접수가 확인될 때 이전 링크가 폐기된다', async () => {

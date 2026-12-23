@@ -5,6 +5,7 @@ import { hasPermission, type Permission } from '../../domain/permissions';
 import { ApiError } from '../errors';
 import type {
   MockAdminRecord,
+  MockLoginThrottle,
   MockSessionRecord,
   MockState,
   MockStore,
@@ -30,10 +31,47 @@ const TOKEN_TTL_MS: Record<MockTokenPurpose, number> = {
   INVITATION: 24 * 60 * 60 * 1000,
   PASSWORD_RESET: 30 * 60 * 1000,
 };
-/** 이 횟수만큼 연속 실패하면 대기 시작. 이후 실패마다 대기시간을 두 배로 늘린다. */
-const FREE_FAILURES = 5;
-const BASE_LOCK_MS = 30_000;
-const MAX_LOCK_MS = 15 * 60_000;
+/**
+ * 관리자 로그인 실패 제한 (design/authentication.md#로그인-실패-제한)
+ * 15분 집계 구간 안에 기준 횟수만큼 실패하면 차단한다. 반복 차단마다 대기시간을 두 배로 늘린다.
+ */
+const MINUTE = 60_000;
+export const LOGIN_THROTTLE_RULES = {
+  account: { limit: 5, windowMs: 15 * MINUTE, firstBlockMs: 5 * MINUTE, maxBlockMs: 30 * MINUTE },
+  source: { limit: 20, windowMs: 15 * MINUTE, firstBlockMs: 15 * MINUTE, maxBlockMs: 60 * MINUTE },
+} as const;
+const THROTTLE_ROW_TTL_MS = 24 * 60 * MINUTE;
+/** mock은 브라우저 하나를 접속 출처 하나로 본다. */
+export const SOURCE_THROTTLE_KEY = 'source';
+export const accountThrottleKey = (email: string) => `account:${email}`;
+
+/** 만료된 행은 없는 것으로 본다. */
+function liveThrottle(row: MockLoginThrottle | undefined, at: number): MockLoginThrottle | undefined {
+  return row && row.expiresAt > at ? row : undefined;
+}
+
+/** 실패 한 번을 집계한다. 기준에 닿으면 차단하고 failureCount를 0으로 돌린다. */
+function recordLoginFailure(
+  row: MockLoginThrottle | undefined,
+  rule: (typeof LOGIN_THROTTLE_RULES)[keyof typeof LOGIN_THROTTLE_RULES],
+  at: number,
+): MockLoginThrottle {
+  const next: MockLoginThrottle = row
+    ? { ...row }
+    : { windowStartedAt: at, failureCount: 0, penaltyLevel: 0, blockedUntil: null, expiresAt: at };
+  if (at - next.windowStartedAt >= rule.windowMs) {
+    next.windowStartedAt = at;
+    next.failureCount = 0;
+  }
+  next.failureCount += 1;
+  if (next.failureCount >= rule.limit) {
+    next.blockedUntil = at + Math.min(rule.firstBlockMs * 2 ** next.penaltyLevel, rule.maxBlockMs);
+    next.penaltyLevel += 1;
+    next.failureCount = 0;
+  }
+  next.expiresAt = Math.max(at + THROTTLE_ROW_TTL_MS, next.blockedUntil ?? 0);
+  return next;
+}
 
 const OWNER_ID = '00000000-0000-4000-8000-000000000001';
 const SUPER_ID = '00000000-0000-4000-8000-000000000002';
@@ -123,18 +161,27 @@ export function settleInvitations(draft: MockState, now: number): boolean {
   return due.length > 0;
 }
 
+function pruneThrottles(draft: MockState, at: number) {
+  for (const [key, row] of Object.entries(draft.throttles)) if (row.expiresAt <= at) delete draft.throttles[key];
+}
+
 /** 표시 중인 초대 링크: 활성화된 미사용·미폐기 링크(만료돼도 보여준다) */
 export function activeInvitation(state: MockState, adminId: string): MockTokenRecord | undefined {
   return state.tokens.find((t) => t.adminId === adminId && t.purpose === 'INVITATION' && t.activatedAt && isUnused(t));
 }
 
-/** 접수 결과가 확정되기까지 걸리는 시간 (mock) */
-const DELIVERY_RESOLVE_MS = { accepted: 2_000, failed: 1_500, unknown: 6_000 } as const;
+/**
+ * 접수 결과가 확정되기까지 걸리는 시간 (mock).
+ * 실제 서버는 5초 안에 접수를 확인하지 못하면 unknown으로 둔다 (design/authentication.md#초대-메일-접수-확인).
+ */
+const DELIVERY_CONFIRM_MS = 5_000;
+const DELIVERY_RESOLVE_MS = { accepted: 2_000, failed: 1_500, unknown: DELIVERY_CONFIRM_MS } as const;
 
 /** 초대 메일 발송 상태 응답 */
 export function invitationDeliveryView(admin: MockAdminRecord, now: number) {
   const delivery = admin.invitationDelivery;
   if (!delivery) return null;
+  // mock의 시도는 5초 안에 확정되므로, 서버 중단으로 1분 넘게 pending에 남는 경우(unknown으로 응답)는 재현하지 않는다.
   return Date.parse(delivery.resolveAt) > now
     ? { status: 'pending' as const, updatedAt: delivery.requestedAt }
     : { status: delivery.outcome, updatedAt: delivery.resolveAt };
@@ -350,27 +397,36 @@ export function createAuthApi(store: MockStore) {
     async login(input: { email: string; password: string }): Promise<AdminSession> {
       await store.respond();
       const state = store.getState();
-      const key = input.email.trim().toLowerCase();
-      const throttle = state.throttles[key];
-      if (throttle?.lockedUntil && throttle.lockedUntil > now()) {
-        throw new ApiError(429, 'TOO_MANY_ATTEMPTS', '잠시 후 다시 시도해 주세요.', {
-          retryAfterSeconds: Math.ceil((throttle.lockedUntil - now()) / 1000),
+      const email = input.email.trim().toLowerCase();
+      const at = now();
+      const accountKey = accountThrottleKey(email);
+      const keys = [accountKey, SOURCE_THROTTLE_KEY];
+      // 차단 시각은 비밀번호 검증 전에 확인한다. 두 제한이 모두 풀릴 때까지 남은 시간을 올림해 알린다.
+      const blockedUntil = Math.max(0, ...keys.map((key) => liveThrottle(state.throttles[key], at)?.blockedUntil ?? 0));
+      if (blockedUntil > at) {
+        throw new ApiError(429, 'LOGIN_RATE_LIMITED', '잠시 후 다시 시도해 주세요.', {
+          retryAfterSeconds: Math.ceil((blockedUntil - at) / 1000),
         });
       }
 
-      const admin = state.admins.find((a) => a.email === key);
+      const admin = state.admins.find((a) => a.email === email);
       // 비밀번호는 앞뒤 공백을 보존하고 NFC로 비교한다.
       const passwordMatches = admin?.password.normalize('NFC') === input.password.normalize('NFC');
       // 없는 계정·초대 중 계정·비밀번호 불일치를 같은 응답으로 처리한다.
+      // 차단 기준에 닿은 실패도 401이고, 다음 요청부터 429다.
       if (!admin || admin.status !== 'ACTIVE' || !passwordMatches) {
         store.update((draft) => {
-          const next = draft.throttles[key] ?? { failures: 0, lockedUntil: null };
-          next.failures += 1;
-          if (next.failures >= FREE_FAILURES) {
-            const lockMs = Math.min(BASE_LOCK_MS * 2 ** (next.failures - FREE_FAILURES), MAX_LOCK_MS);
-            next.lockedUntil = now() + lockMs;
-          }
-          draft.throttles[key] = next;
+          pruneThrottles(draft, at);
+          draft.throttles[accountKey] = recordLoginFailure(
+            liveThrottle(draft.throttles[accountKey], at),
+            LOGIN_THROTTLE_RULES.account,
+            at,
+          );
+          draft.throttles[SOURCE_THROTTLE_KEY] = recordLoginFailure(
+            liveThrottle(draft.throttles[SOURCE_THROTTLE_KEY], at),
+            LOGIN_THROTTLE_RULES.source,
+            at,
+          );
         });
         throw new ApiError(401, 'INVALID_CREDENTIALS', '이메일 또는 비밀번호가 올바르지 않습니다.');
       }
@@ -383,7 +439,8 @@ export function createAuthApi(store: MockStore) {
         revokedAt: null,
       };
       store.update((draft) => {
-        delete draft.throttles[key];
+        // 성공하면 이메일 집계만 초기화하고 접속 출처 집계는 유지한다.
+        delete draft.throttles[accountKey];
         draft.sessions.push(session);
         draft.currentSessionId = session.id;
       });
@@ -421,7 +478,7 @@ export function createAuthApi(store: MockStore) {
       const sourceRecent = log.source.filter((t) => t > windowStart);
       if (sourceRecent.length >= RESET_SOURCE_LIMIT) {
         const retryAt = Math.min(...sourceRecent) + RESET_WINDOW_MS;
-        throw new ApiError(429, 'TOO_MANY_ATTEMPTS', '잠시 후 다시 요청해 주세요.', {
+        throw new ApiError(429, 'PASSWORD_RESET_RATE_LIMITED', '잠시 후 다시 요청해 주세요.', {
           retryAfterSeconds: Math.ceil((retryAt - requestedAt) / 1000),
         });
       }

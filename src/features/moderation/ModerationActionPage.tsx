@@ -121,6 +121,8 @@ function ActionLoader({
   );
 }
 
+const FORM_FIELDS = ['reason', 'reportIds'];
+
 const schema = z.object({
   reason: z
     .string()
@@ -200,8 +202,11 @@ function ActionForm({
   );
 
   const conflict = isApiError(create.error) && create.error.code === 'MODERATION_CONFLICT';
+  // 폼에 없는 필드(targetType·actionType·reversesActionId)의 오류는 화면이 만든 요청 값의 문제라 일반 오류로 보여준다.
   const genericError =
-    !!create.error && !conflict && !(isApiError(create.error) && create.error.fieldErrors.length > 0);
+    !!create.error &&
+    !conflict &&
+    !(isApiError(create.error) && create.error.fieldErrors.some((e) => FORM_FIELDS.includes(e.field)));
   const what =
     target.targetType === 'profile'
       ? '프로필과 이 프로필의 게시글·대표 리뷰·저장 표시 전체'
