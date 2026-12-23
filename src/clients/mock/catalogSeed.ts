@@ -3,26 +3,55 @@ import { mockReverseGeocode } from './geocoding';
 import type { MockCategoryRecord, MockLabelRecord, MockPlaceRecord } from './store';
 
 /**
- * 카테고리 코드·아이콘과 성수동 장소 1~14는 회원 웹(plasurf-web) mock 카탈로그와 맞춘다.
- * 모두 가상의 장소다. 15~18은 관리 화면의 경계 사례를 위해 추가했다.
+ * 초기 카테고리 11개와 분류 기준은 정책(policies/product-policy.md#공용-장소-정보)을 따른다.
+ * 아이콘 선택지는 아직 6개뿐이라 카테고리별 아이콘이 정해질 때까지 기존 아이콘을 나눠 쓴다(임시).
+ * 성수동 장소 1~14는 회원 웹(plasurf-web) mock 카탈로그와 맞춘다. 모두 가상의 장소다.
+ * 15~18은 관리 화면의 경계 사례를 위해 추가했다.
  */
 export const SEED_CATEGORIES: MockCategoryRecord[] = [
-  { code: 'cafe', name: '카페', iconCode: 'coffee', sortOrder: 10, active: true },
-  { code: 'restaurant', name: '음식점', iconCode: 'utensils', sortOrder: 20, active: true },
-  { code: 'bar', name: '술집', iconCode: 'wine', sortOrder: 30, active: true },
-  { code: 'bookstore', name: '서점', iconCode: 'book', sortOrder: 40, active: true },
-  { code: 'culture', name: '문화 공간', iconCode: 'palette', sortOrder: 50, active: true },
-  { code: 'park', name: '공원', iconCode: 'trees', sortOrder: 60, active: true },
+  category('restaurant', '음식점', 'utensils', 10, '식사나 조리 음식 판매가 중심인 곳'),
+  category('cafe', '카페·디저트', 'coffee', 20, '음료 또는 빵·떡·아이스크림 등 디저트 판매가 중심인 곳'),
+  category('bar', '술집', 'wine', 30, '주류를 즐기는 것이 중심인 곳'),
+  category('shopping', '쇼핑', 'book', 40, '의류·식료품·책·생활용품 등 상품을 둘러보거나 구매하는 곳'),
+  category('services', '생활편의', 'palette', 50, '미용·세탁·수리·사진 촬영 등 생활 서비스를 받는 곳'),
+  category('culture', '문화·여가', 'palette', 60, '전시·공연을 보거나 노래·게임 등 여가 활동을 즐기는 곳'),
+  category('sports', '스포츠', 'trees', 70, '운동을 하거나 스포츠를 배우는 곳'),
+  category('travel', '여행·숙박', 'trees', 80, '숙박·캠핑 시설이나 여행 서비스를 이용하는 곳'),
+  category('health', '의료·건강', 'palette', 90, '진료를 받거나 의약품·의료기기를 구하는 곳. 동물병원 포함'),
+  category('education', '교육', 'book', 100, '수업을 듣거나 자습 공간을 이용하는 곳'),
+  category('other', '기타', 'palette', 110, '장소의 주된 용도를 확인한 뒤 별도로 분류하는 곳'),
 ];
 
 export const SEED_LABELS: MockLabelRecord[] = [
-  { code: 'outdoor_seating', name: '야외 좌석', active: true },
-  { code: 'pet_friendly', name: '반려동물 동반', active: true },
-  { code: 'parking', name: '주차 가능', active: true },
-  { code: 'vegan', name: '비건 메뉴', active: true },
-  { code: 'reservation', name: '예약 가능', active: true },
-  { code: 'quiet', name: '조용한 공간', active: false },
+  { code: 'outdoor_seating', name: '야외 좌석', type: 'amenity', description: null, active: true },
+  {
+    code: 'pet_friendly',
+    name: '반려동물 동반',
+    type: 'visit_condition',
+    description: '매장 공지나 직접 확인으로 반려동물 입장이 허용된 곳',
+    active: true,
+  },
+  { code: 'parking', name: '주차 가능', type: 'amenity', description: null, active: true },
+  {
+    code: 'vegan',
+    name: '비건 메뉴',
+    type: 'menu',
+    description: '동물성 재료를 쓰지 않은 메뉴가 있는 곳',
+    active: true,
+  },
+  { code: 'reservation', name: '예약 가능', type: 'visit_condition', description: null, active: true },
+  { code: 'quiet', name: '조용한 공간', type: 'atmosphere', description: null, active: false },
 ];
+
+function category(
+  code: string,
+  name: string,
+  iconCode: string,
+  sortOrder: number,
+  description: string,
+): MockCategoryRecord {
+  return { code, name, description, iconCode, sortOrder, active: true };
+}
 
 type SeedPlace = Partial<MockPlaceRecord> &
   Pick<MockPlaceRecord, 'name' | 'latitude' | 'longitude' | 'categoryCodes'> & { n: number };
@@ -55,7 +84,7 @@ export function seedPlaces(now: number): MockPlaceRecord[] {
       roadAddress: '서울 성동구 서울숲길 24',
       latitude: 37.5498,
       longitude: 127.0452,
-      categoryCodes: ['bookstore', 'cafe'],
+      categoryCodes: ['shopping', 'cafe'],
       labelCodes: ['quiet'],
     },
     {
@@ -73,7 +102,7 @@ export function seedPlaces(now: number): MockPlaceRecord[] {
       roadAddress: '서울 성동구 뚝섬로 273',
       latitude: 37.5445,
       longitude: 127.0374,
-      categoryCodes: ['park'],
+      categoryCodes: ['culture'],
       labelCodes: ['pet_friendly', 'parking'],
     },
     {
@@ -120,7 +149,7 @@ export function seedPlaces(now: number): MockPlaceRecord[] {
       roadAddress: '서울 성동구 서울숲4길 9',
       latitude: 37.5487,
       longitude: 127.0478,
-      categoryCodes: ['bookstore'],
+      categoryCodes: ['shopping'],
     },
     {
       n: 11,
@@ -136,7 +165,7 @@ export function seedPlaces(now: number): MockPlaceRecord[] {
       roadAddress: '서울 성동구 뚝섬로 290',
       latitude: 37.5408,
       longitude: 127.0425,
-      categoryCodes: ['park'],
+      categoryCodes: ['culture'],
       businessStatus: 'temporarilyClosed',
       businessStatusSource: '구청 공지',
       businessStatusVerifiedAt: '2026-11-28T00:00:00.000Z',
@@ -177,7 +206,7 @@ export function seedPlaces(now: number): MockPlaceRecord[] {
       name: '망원 한강 쉼터',
       latitude: 37.556,
       longitude: 126.895,
-      categoryCodes: ['park'],
+      categoryCodes: ['other'],
       labelCodes: ['outdoor_seating'],
     },
     // 행정구역을 확인하지 못한 예
@@ -187,7 +216,7 @@ export function seedPlaces(now: number): MockPlaceRecord[] {
       roadAddress: '제주특별자치도 제주시 탑동로 2',
       latitude: 33.5156,
       longitude: 126.5219,
-      categoryCodes: ['bookstore'],
+      categoryCodes: ['shopping'],
     },
     {
       n: 18,

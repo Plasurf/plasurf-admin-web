@@ -26,7 +26,7 @@ test('사진: 업로드 → 처리 완료 → 출처 입력 → 저장 후 유�
 });
 
 test('대표 카테고리 필터로 장소를 거른다', async ({ page }) => {
-  await login(page, '/places?category=park');
+  await login(page, '/places?category=culture');
   await expect(page.getByRole('row').filter({ hasText: '서울숲' }).first()).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: '오후의 여백' })).toHaveCount(0);
 });

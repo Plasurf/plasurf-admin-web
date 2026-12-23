@@ -20,6 +20,15 @@ export function normalizeOptionalText(value: string | null | undefined): string 
 }
 
 /**
+ * 도로명·지번 주소 정규화 (policies/product-policy.md#주소-정규화)
+ * NFC → 앞뒤 공백 제거 → 내부의 연속 공백 문자를 일반 공백(U+0020) 한 칸으로. 비면 null.
+ */
+export function normalizeAddress(value: string | null | undefined): string | null {
+  const normalized = normalizeOptionalText(value);
+  return normalized === null ? null : normalized.replace(/\s+/gu, ' ');
+}
+
+/**
  * UTF-8로 저장할 수 없는 문자: 널 문자(U+0000)와 짝 없는 서로게이트.
  * 이모지 같은 보충 평면 문자(짝이 맞는 서로게이트)는 허용한다. 값을 고치거나 지우지 않고 입력 오류로 처리한다.
  */

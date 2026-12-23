@@ -2,12 +2,13 @@ import { RequestId } from '../../components/QueryStates';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Alert, Button, Group, Modal, Stack, Switch, TextInput } from '@mantine/core';
+import { Alert, Button, Group, Modal, Select, Stack, Switch, TextInput } from '@mantine/core';
 import { IconAlertCircle } from '@tabler/icons-react';
 import { isApiError } from '../../clients/errors';
 import { applyServerFieldErrors } from '../../components/formErrors';
 import { hasUnstorableChar, INVALID_CHARACTER_MESSAGE, normalizeText } from '../../domain/text';
-import { TAXONOMY_CODE_PATTERN, type AdminLabel } from '../../domain/taxonomy';
+import { LABEL_TYPE_LABELS, LABEL_TYPES, TAXONOMY_CODE_PATTERN, type AdminLabel } from '../../domain/taxonomy';
+import { DescriptionField, descriptionSchema, toDescription } from './DescriptionField';
 import { taxonomyErrorMessage } from './messages';
 import { useSaveLabel } from './queries';
 
@@ -17,6 +18,8 @@ const schema = z.object({
     .string()
     .refine((v) => !hasUnstorableChar(v), INVALID_CHARACTER_MESSAGE)
     .refine((v) => normalizeText(v) !== '', '이름을 입력해 주세요.'),
+  type: z.enum(LABEL_TYPES, '타입을 골라 주세요.'),
+  description: descriptionSchema,
   active: z.boolean(),
 });
 type Values = z.infer<typeof schema>;
@@ -26,8 +29,15 @@ export function LabelFormModal({ label, onClose }: { label: AdminLabel | null; o
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: label
-      ? { code: label.code, name: label.name, active: label.active }
-      : { code: '', name: '', active: true },
+      ? {
+          code: label.code,
+          name: label.name,
+          type: label.type,
+          description: label.description ?? '',
+          active: label.active,
+        }
+      : // 타입은 등록 때 반드시 고른다(기본값 없음).
+        { code: '', name: '', description: '', active: true },
   });
   const deactivating = !!label?.active && !form.watch('active');
 
@@ -36,9 +46,12 @@ export function LabelFormModal({ label, onClose }: { label: AdminLabel | null; o
       onSuccess: onClose,
       onError: (error: unknown) => applyServerFieldErrors(error, form.setError, { messages: taxonomyErrorMessage }),
     };
-    if (!label) return save.mutate({ mode: 'create', input: values }, done);
+    const description = toDescription(values.description);
+    if (!label) return save.mutate({ mode: 'create', input: { ...values, description } }, done);
     const input = {
       ...(normalizeText(values.name) !== label.name && { name: values.name }),
+      ...(values.type !== label.type && { type: values.type }),
+      ...(description !== label.description && { description }),
       ...(values.active !== label.active && { active: values.active }),
     };
     if (Object.keys(input).length === 0) return onClose();
@@ -65,6 +78,28 @@ export function LabelFormModal({ label, onClose }: { label: AdminLabel | null; o
             error={form.formState.errors.code?.message}
           />
           <TextInput label="이름" {...form.register('name')} error={form.formState.errors.name?.message} />
+          <Controller
+            control={form.control}
+            name="type"
+            render={({ field, fieldState }) => (
+              <Select
+                label="타입"
+                description={label ? '타입을 바꿔도 코드와 장소 연결은 그대로입니다.' : undefined}
+                placeholder="타입 선택"
+                data={LABEL_TYPES.map((type) => ({ value: type, label: LABEL_TYPE_LABELS[type] }))}
+                allowDeselect={false}
+                value={field.value ?? null}
+                onChange={(value) => value && field.onChange(value)}
+                error={fieldState.error?.message}
+              />
+            )}
+          />
+          <DescriptionField
+            value={form.watch('description')}
+            description="어떤 근거로 부여할지 적습니다."
+            registration={form.register('description')}
+            error={form.formState.errors.description?.message}
+          />
           <Controller
             control={form.control}
             name="active"
