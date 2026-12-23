@@ -1,6 +1,6 @@
 import { RequestId } from '../../components/QueryStates';
-import type { ReactNode } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +12,7 @@ import { formatDateTime } from '../../components/format';
 import { AuthLayout } from './AuthLayout';
 import { AuthNotice, genericErrorMessage } from './AuthNotice';
 import { NewPasswordFields, applyPasswordFieldErrors, newPasswordSchema, type NewPasswordValues } from './newPassword';
+import { hasLinkToken, readLinkToken, stripLinkToken } from './linkToken';
 import { sessionQueryKey } from './session';
 import type { LoginNoticeReason } from './LoginPage';
 
@@ -31,12 +32,33 @@ export function TokenPasswordPage(props: {
   /** 링크가 없거나 쓸 수 없을 때의 안내와 다음 행동 */
   invalidLink: ReactNode;
 }) {
-  const [params] = useSearchParams();
-  const token = params.get('token');
+  const token = useLinkToken();
 
   return (
-    <AuthLayout title={props.title}>{token ? <LinkGate token={token} {...props} /> : props.invalidLink}</AuthLayout>
+    <AuthLayout title={props.title}>
+      {token ? <LinkGate key={token} token={token} {...props} /> : props.invalidLink}
+    </AuthLayout>
   );
+}
+
+/**
+ * 링크의 토큰을 읽어 메모리(state)에 두고 주소에서 지운다.
+ * 지운 뒤에도 같은 화면에 머무는 동안 토큰을 유지하고, 다른 링크로 들어오면 새 토큰으로 바꾼다.
+ */
+function useLinkToken(): string | null {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const inUrl = readLinkToken(location);
+  const [token, setToken] = useState(inUrl);
+  if (inUrl && inUrl !== token) setToken(inUrl);
+
+  const mustStrip = hasLinkToken(location);
+  useEffect(() => {
+    if (!mustStrip) return;
+    navigate({ pathname: location.pathname, ...stripLinkToken(location) }, { replace: true });
+  }, [mustStrip, location, navigate]);
+
+  return token;
 }
 
 type PageProps = Parameters<typeof TokenPasswordPage>[0];

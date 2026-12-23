@@ -551,7 +551,8 @@ export function mockTokenStatus(
   return '유효';
 }
 
+/** 메일 링크. 토큰은 프래그먼트에 담는다 (design/authentication.md#관리자-이메일-링크) */
 export function mockTokenPath(token: MockTokenRecord): string {
   const base = token.purpose === 'INVITATION' ? '/invitation' : '/password-reset/confirm';
-  return `${base}?token=${token.token}`;
+  return `${base}#token=${encodeURIComponent(token.token)}`;
 }
