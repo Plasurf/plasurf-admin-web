@@ -6,7 +6,7 @@ it('저장된 상태에 빠진 항목은 seed 기본값으로 채운다', async 
   const fresh = createMockBackend();
   const partial: Record<string, unknown> = { ...fresh.getState() };
   for (const key of ['members', 'contents', 'snapshots', 'reports', 'moderationActions']) delete partial[key];
-  const memory = new Map<string, string>([['plasurf-admin-mock-v7', JSON.stringify(partial)]]);
+  const memory = new Map<string, string>([['plasurf-admin-mock-v9', JSON.stringify(partial)]]);
   const storage = {
     getItem: (k: string) => memory.get(k) ?? null,
     setItem: (k: string, v: string) => void memory.set(k, v),
@@ -24,7 +24,7 @@ it('저장된 재설정 요청 기록을 접속 출처와 대상 이메일 집�
   const recent = now - 60_000;
   const storage = {
     getItem: (key: string) =>
-      key === 'plasurf-admin-mock-v8'
+      key === 'plasurf-admin-mock-v9'
         ? JSON.stringify({ resetRequestLog: { requester: Array(10).fill(recent), byEmail: { [email]: [recent] } } })
         : null,
   } as Storage;

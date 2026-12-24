@@ -152,6 +152,18 @@ describe('mock 장소 등록·수정', () => {
   });
 });
 
+describe('mock 주소 정규화', () => {
+  it('주소의 연속 공백을 한 칸으로 줄이고, 비우면 null', async () => {
+    const backend = await signedIn();
+    const created = await backend.places.create({
+      ...NEW_PLACE,
+      roadAddress: '  서울 성동구\t\t서울숲2길   18 ',
+      lotAddress: '   ',
+    });
+    expect([created.place.roadAddress, created.place.lotAddress]).toEqual(['서울 성동구 서울숲2길 18', null]);
+  });
+});
+
 describe('mock 분류', () => {
   it('코드 형식과 중복을 검사한다', async () => {
     const backend = await signedIn();
@@ -185,8 +197,75 @@ describe('mock 분류', () => {
 
   it('이름에 저장할 수 없는 문자가 있으면 거절한다', async () => {
     const backend = await signedIn();
-    const error = await failure(backend.taxonomy.createLabel({ code: 'night', name: '심야\u0000' }));
+    const error = await failure(
+      backend.taxonomy.createLabel({ code: 'night', name: '심야\u0000', type: 'atmosphere' }),
+    );
     expect(error.fieldErrors).toContainEqual({ field: 'name', code: 'INVALID_CHARACTER' });
+  });
+
+  it('설명은 선택 입력이고 정규화 후 500자까지, 비우면 null', async () => {
+    const backend = await signedIn();
+    const created = await backend.taxonomy.createCategory({
+      code: 'dessert',
+      name: '디저트',
+      iconCode: 'coffee',
+      description: '  케이크 \u0065\u0301  ',
+    });
+    expect(created.description).toBe('케이크 \u00e9');
+    const kept = await backend.taxonomy.updateCategory('dessert', { name: '디저트 가게' });
+    expect(kept.description).toBe('케이크 \u00e9');
+    const cleared = await backend.taxonomy.updateCategory('dessert', { description: '   ' });
+    expect(cleared.description).toBeNull();
+    const plain = await backend.taxonomy.createLabel({
+      code: 'late_night',
+      name: '심야 영업',
+      type: 'visit_condition',
+    });
+    expect(plain.description).toBeNull();
+    const tooLong = await failure(backend.taxonomy.updateLabel('late_night', { description: 'ㄱ'.repeat(501) }));
+    expect([tooLong.code, tooLong.fieldErrors]).toEqual([
+      'TAXONOMY_INVALID',
+      [{ field: 'description', code: 'TOO_LONG' }],
+    ]);
+    expect(
+      (await backend.taxonomy.updateLabel('late_night', { description: 'ㄱ'.repeat(500) })).description,
+    ).toHaveLength(500);
+  });
+
+  it('레이블 타입: 등록 필수, 목록 밖은 UNSUPPORTED_VALUE, 바꿔도 장소 연결은 유지', async () => {
+    const backend = await signedIn();
+    const missing = await failure(
+      backend.taxonomy.createLabel({ code: 'late_night', name: '심야 영업' } as Parameters<
+        typeof backend.taxonomy.createLabel
+      >[0]),
+    );
+    expect([missing.code, missing.fieldErrors]).toEqual(['VALIDATION_FAILED', []]);
+    const unknown = await failure(
+      backend.taxonomy.createLabel({ code: 'late_night', name: '심야 영업', type: 'mood' as 'atmosphere' }),
+    );
+    expect(unknown.fieldErrors).toEqual([{ field: 'type', code: 'UNSUPPORTED_VALUE' }]);
+
+    const before = (await backend.taxonomy.listLabels()).items.find((l) => l.code === 'outdoor_seating')!;
+    const changed = await backend.taxonomy.updateLabel('outdoor_seating', { type: 'atmosphere' });
+    expect([changed.type, changed.placeCount]).toEqual(['atmosphere', before.placeCount]);
+  });
+
+  it('초기 카테고리는 정책의 11개다', async () => {
+    const backend = await signedIn();
+    const codes = (await backend.taxonomy.listCategories()).items.map((c) => c.code);
+    expect(codes).toEqual([
+      'restaurant',
+      'cafe',
+      'bar',
+      'shopping',
+      'services',
+      'culture',
+      'sports',
+      'travel',
+      'health',
+      'education',
+      'other',
+    ]);
   });
 
   it('사용 장소 수를 함께 준다', async () => {
@@ -221,9 +300,9 @@ describe('mock 분류', () => {
 
   it('장소 검색을 대표 카테고리로 거른다', async () => {
     const backend = await signedIn();
-    const parks = await backend.places.search({ primaryCategoryCode: 'park', limit: 100 });
-    expect(parks.items.length).toBeGreaterThan(0);
-    expect(parks.items.every((p) => p.primaryCategory.code === 'park')).toBe(true);
+    const culture = await backend.places.search({ primaryCategoryCode: 'culture', limit: 100 });
+    expect(culture.items.length).toBeGreaterThan(0);
+    expect(culture.items.every((p) => p.primaryCategory.code === 'culture')).toBe(true);
   });
 });
 

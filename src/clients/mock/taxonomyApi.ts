@@ -1,7 +1,15 @@
-import { hasUnstorableChar, INVALID_CHARACTER, normalizeText } from '../../domain/text';
+import {
+  hasUnstorableChar,
+  INVALID_CHARACTER,
+  normalizeOptionalText,
+  normalizeText,
+  textLength,
+} from '../../domain/text';
 import {
   CATEGORY_ICON_CODES,
+  LABEL_TYPES,
   TAXONOMY_CODE_PATTERN,
+  TAXONOMY_DESCRIPTION_MAX_LENGTH,
   type AdminCategory,
   type AdminLabel,
   type CategoryCreate,
@@ -49,6 +57,33 @@ function toLabel(record: MockLabelRecord, state: MockState): AdminLabel {
   return { ...record, placeCount: state.places.filter((p) => p.labelCodes.includes(record.code)).length };
 }
 
+/**
+ * 분류 설명 (design/api/admin.md#분류-설명과-레이블-타입)
+ * 문자열·null 이외는 VALIDATION_FAILED, 정규화 후 500자를 넘으면 description TOO_LONG.
+ * 반환값: 저장할 값(null은 비움), 생략이면 undefined
+ */
+function checkDescription(value: unknown, errors: ApiFieldError[]): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value !== null && typeof value !== 'string') throw validationFailed();
+  if (hasUnstorableChar(value)) {
+    errors.push({ field: 'description', code: INVALID_CHARACTER });
+    return undefined;
+  }
+  const normalized = normalizeOptionalText(value);
+  if (normalized !== null && textLength(normalized) > TAXONOMY_DESCRIPTION_MAX_LENGTH) {
+    errors.push({ field: 'description', code: 'TOO_LONG' });
+  }
+  return normalized;
+}
+
+/** 레이블 타입: 등록에서 생략하거나 문자열이 아니면 VALIDATION_FAILED, 허용 목록 밖이면 type UNSUPPORTED_VALUE */
+function checkLabelType(value: unknown, errors: ApiFieldError[], creating: boolean) {
+  if ((creating || value !== undefined) && typeof value !== 'string') throw validationFailed();
+  if (value !== undefined && !(LABEL_TYPES as readonly unknown[]).includes(value)) {
+    errors.push({ field: 'type', code: 'UNSUPPORTED_VALUE' });
+  }
+}
+
 function checkCommon(input: { name?: string }, errors: ApiFieldError[]) {
   if (hasUnstorableChar(input.name)) errors.push({ field: 'name', code: INVALID_CHARACTER });
   else if (input.name !== undefined && normalizeText(input.name) === '')
@@ -88,11 +123,13 @@ export function createTaxonomyApi(store: MockStore) {
       const errors: ApiFieldError[] = [];
       checkCode(input.code, errors);
       checkCategory(input, errors, true);
+      const description = checkDescription(input.description, errors);
       if (errors.length) throw invalid(errors);
       if (store.getState().categories.some((c) => c.code === input.code)) throw duplicate();
       const record: MockCategoryRecord = {
         code: input.code,
         name: normalizeText(input.name),
+        description: description ?? null,
         iconCode: input.iconCode,
         sortOrder: input.sortOrder ?? 0,
         active: input.active ?? true,
@@ -110,6 +147,7 @@ export function createTaxonomyApi(store: MockStore) {
       if (!store.getState().categories.some((c) => c.code === code)) throw notFound();
       const errors: ApiFieldError[] = [];
       checkCategory(input, errors, false);
+      const description = checkDescription(input.description, errors);
       if (errors.length) throw invalid(errors);
       // 대표로 쓰는 장소가 있으면 비활성화할 수 없다. 일반 카테고리로만 붙은 장소는 그대로 둔다.
       const state = store.getState();
@@ -124,6 +162,7 @@ export function createTaxonomyApi(store: MockStore) {
       store.update((draft) => {
         const target = draft.categories.find((c) => c.code === code)!;
         if (input.name !== undefined) target.name = normalizeText(input.name);
+        if (description !== undefined) target.description = description;
         if (input.iconCode !== undefined) target.iconCode = input.iconCode;
         if (input.sortOrder !== undefined) target.sortOrder = input.sortOrder;
         if (input.active !== undefined) target.active = input.active;
@@ -154,12 +193,16 @@ export function createTaxonomyApi(store: MockStore) {
       requirePermission(store, 'taxonomy:manage');
       const errors: ApiFieldError[] = [];
       checkCode(input.code, errors);
+      checkLabelType(input.type, errors, true);
       checkCommon(input, errors);
+      const description = checkDescription(input.description, errors);
       if (errors.length) throw invalid(errors);
       if (store.getState().labels.some((l) => l.code === input.code)) throw duplicate();
       const record: MockLabelRecord = {
         code: input.code,
         name: normalizeText(input.name),
+        description: description ?? null,
+        type: input.type,
         active: input.active ?? true,
       };
       store.update((draft) => {
@@ -174,11 +217,16 @@ export function createTaxonomyApi(store: MockStore) {
       checkPathCode(code);
       if (!store.getState().labels.some((l) => l.code === code)) throw notFound();
       const errors: ApiFieldError[] = [];
+      checkLabelType(input.type, errors, false);
       checkCommon(input, errors);
+      const description = checkDescription(input.description, errors);
       if (errors.length) throw invalid(errors);
       store.update((draft) => {
         const target = draft.labels.find((l) => l.code === code)!;
         if (input.name !== undefined) target.name = normalizeText(input.name);
+        if (description !== undefined) target.description = description;
+        // 타입을 바꿔도 코드와 장소 연결은 그대로 둔다.
+        if (input.type !== undefined) target.type = input.type;
         if (input.active !== undefined) target.active = input.active;
       });
       const state = store.getState();

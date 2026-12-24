@@ -10,6 +10,7 @@ import { CATEGORY_ICON_LABELS, CategoryIcon } from '../../components/CategoryIco
 import { applyServerFieldErrors } from '../../components/formErrors';
 import { hasUnstorableChar, INVALID_CHARACTER_MESSAGE, normalizeText } from '../../domain/text';
 import { CATEGORY_ICON_CODES, TAXONOMY_CODE_PATTERN, type AdminCategory } from '../../domain/taxonomy';
+import { DescriptionField, descriptionSchema, toDescription } from './DescriptionField';
 import { taxonomyErrorMessage } from './messages';
 import { useSaveCategory } from './queries';
 
@@ -19,6 +20,7 @@ const schema = z.object({
     .string()
     .refine((v) => !hasUnstorableChar(v), INVALID_CHARACTER_MESSAGE)
     .refine((v) => normalizeText(v) !== '', '이름을 입력해 주세요.'),
+  description: descriptionSchema,
   iconCode: z.enum(CATEGORY_ICON_CODES, '아이콘을 골라 주세요.'),
   sortOrder: z.number('숫자를 입력해 주세요.').int('정수를 입력해 주세요.'),
   active: z.boolean(),
@@ -42,11 +44,12 @@ export function CategoryFormModal({
       ? {
           code: category.code,
           name: category.name,
+          description: category.description ?? '',
           iconCode: category.iconCode as Values['iconCode'],
           sortOrder: category.sortOrder,
           active: category.active,
         }
-      : { code: '', name: '', iconCode: 'coffee', sortOrder: nextSortOrder, active: true },
+      : { code: '', name: '', description: '', iconCode: 'coffee', sortOrder: nextSortOrder, active: true },
   });
   const deactivating = !!category?.active && !form.watch('active');
 
@@ -55,10 +58,12 @@ export function CategoryFormModal({
       onSuccess: onClose,
       onError: (error: unknown) => applyServerFieldErrors(error, form.setError, { messages: taxonomyErrorMessage }),
     };
-    if (!category) return save.mutate({ mode: 'create', input: values }, done);
+    const description = toDescription(values.description);
+    if (!category) return save.mutate({ mode: 'create', input: { ...values, description } }, done);
     // 바뀐 필드만 보낸다.
     const input = {
       ...(normalizeText(values.name) !== category.name && { name: values.name }),
+      ...(description !== category.description && { description }),
       ...(values.iconCode !== category.iconCode && { iconCode: values.iconCode }),
       ...(values.sortOrder !== category.sortOrder && { sortOrder: values.sortOrder }),
       ...(values.active !== category.active && { active: values.active }),
@@ -93,6 +98,12 @@ export function CategoryFormModal({
             error={form.formState.errors.code?.message}
           />
           <TextInput label="이름" {...form.register('name')} error={form.formState.errors.name?.message} />
+          <DescriptionField
+            value={form.watch('description')}
+            description="어떤 장소에 적용할지 적습니다."
+            registration={form.register('description')}
+            error={form.formState.errors.description?.message}
+          />
           <Controller
             control={form.control}
             name="iconCode"
