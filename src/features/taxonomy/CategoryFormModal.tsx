@@ -1,29 +1,32 @@
-import { RequestId } from '../../components/QueryStates';
 import { Link } from 'react-router';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Alert, Button, Group, Modal, NumberInput, Select, Stack, Switch, Text, TextInput } from '@mantine/core';
+import { Alert, Button, Group, Modal, NumberInput, Select, Stack, Text, TextInput } from '@mantine/core';
 import { IconAlertCircle } from '@tabler/icons-react';
 import { isApiError } from '../../clients/errors';
 import { CATEGORY_ICON_LABELS, CategoryIcon } from '../../components/CategoryIcon';
-import { applyServerFieldErrors } from '../../components/formErrors';
-import { normalizeText } from '../../domain/text';
-import { CATEGORY_ICON_CODES, TAXONOMY_CODE_PATTERN, type AdminCategory } from '../../domain/taxonomy';
-import { DescriptionField, descriptionSchema, toDescription } from './DescriptionField';
+import { applyServerFieldErrors, hasFormFieldError } from '../../components/formErrors';
+import { CATEGORY_ICON_CODES, type AdminCategory } from '../../domain/taxonomy';
+import { DescriptionField, toDescription } from './DescriptionField';
 import { taxonomyErrorMessage } from './messages';
-import { nameSchema } from './nameSchema';
 import { useSaveCategory } from './queries';
+import {
+  ActiveField,
+  CodeField,
+  FormActions,
+  SaveErrorAlert,
+  taxonomyBaseShape,
+  taxonomyChanges,
+} from './taxonomyForm';
 
 const schema = z.object({
-  code: z.string().regex(TAXONOMY_CODE_PATTERN, taxonomyErrorMessage('code', 'INVALID_FORMAT')),
-  name: nameSchema,
-  description: descriptionSchema,
+  ...taxonomyBaseShape,
   iconCode: z.enum(CATEGORY_ICON_CODES, '아이콘을 골라 주세요.'),
   sortOrder: z.number('숫자를 입력해 주세요.').int('정수를 입력해 주세요.'),
-  active: z.boolean(),
 });
 type Values = z.infer<typeof schema>;
+const FORM_FIELDS = Object.keys(schema.shape);
 
 export function CategoryFormModal({
   category,
@@ -49,23 +52,23 @@ export function CategoryFormModal({
         }
       : { code: '', name: '', description: '', iconCode: 'coffee', sortOrder: nextSortOrder, active: true },
   });
-  const deactivating = !!category?.active && !form.watch('active');
+  const active = form.watch('active');
+  const deactivating = !!category?.active && !active;
 
   const submit = form.handleSubmit((values) => {
     const done = {
       onSuccess: onClose,
       onError: (error: unknown) => applyServerFieldErrors(error, form.setError, { messages: taxonomyErrorMessage }),
     };
-    const description = toDescription(values.description);
-    if (!category) return save.mutate({ mode: 'create', input: { ...values, description } }, done);
-    // 바뀐 필드만 보낸다.
-    const input = {
-      ...(normalizeText(values.name) !== category.name && { name: values.name }),
-      ...(description !== category.description && { description }),
-      ...(values.iconCode !== category.iconCode && { iconCode: values.iconCode }),
-      ...(values.sortOrder !== category.sortOrder && { sortOrder: values.sortOrder }),
-      ...(values.active !== category.active && { active: values.active }),
-    };
+    const next = { ...values, description: toDescription(values.description) };
+    if (!category) return save.mutate({ mode: 'create', input: next }, done);
+    const input = taxonomyChanges(next, { ...category, iconCode: category.iconCode as Values['iconCode'] }, [
+      'name',
+      'description',
+      'iconCode',
+      'sortOrder',
+      'active',
+    ]);
     if (Object.keys(input).length === 0) return onClose();
     save.mutate({ mode: 'update', code: category.code, input }, done);
   });
@@ -75,24 +78,17 @@ export function CategoryFormModal({
     isApiError(save.error) && save.error.code === 'CATEGORY_STILL_PRIMARY'
       ? Number(save.error.details.affectedPlaceCount ?? 0)
       : null;
-  const showGenericError =
-    !!save.error && stillPrimaryCount === null && !(isApiError(save.error) && save.error.fieldErrors.length > 0);
+  const showGenericError = !!save.error && stillPrimaryCount === null && !hasFormFieldError(save.error, FORM_FIELDS);
 
   return (
     <Modal opened onClose={onClose} title={category ? '카테고리 수정' : '카테고리 추가'} centered>
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
-          {showGenericError && (
-            <Alert color="red" icon={<IconAlertCircle />}>
-              저장하지 못했습니다. 잠시 후 다시 시도해 주세요.
-              <RequestId error={save.error} />
-            </Alert>
-          )}
-          <TextInput
-            label="코드"
-            description={category ? '코드는 등록 후 바꿀 수 없습니다.' : '예: dessert_cafe · 등록 후 바꿀 수 없습니다.'}
-            disabled={!!category}
-            {...form.register('code')}
+          {showGenericError && <SaveErrorAlert error={save.error} />}
+          <CodeField
+            editing={!!category}
+            example="dessert_cafe"
+            registration={form.register('code')}
             error={form.formState.errors.code?.message}
           />
           <TextInput label="이름" {...form.register('name')} error={form.formState.errors.name?.message} />
@@ -141,17 +137,10 @@ export function CategoryFormModal({
               />
             )}
           />
-          <Controller
-            control={form.control}
-            name="active"
-            render={({ field }) => (
-              <Switch
-                label="사용"
-                description="중지하면 장소에 새로 고를 수 없습니다. 이미 붙은 장소는 그대로 둡니다."
-                checked={field.value}
-                onChange={(event) => field.onChange(event.currentTarget.checked)}
-              />
-            )}
+          <ActiveField
+            checked={active}
+            onChange={(checked) => form.setValue('active', checked, { shouldDirty: true })}
+            description="중지하면 장소에 새로 고를 수 없습니다. 이미 붙은 장소는 그대로 둡니다."
           />
           {stillPrimaryCount !== null && category && (
             <Alert color="red" icon={<IconAlertCircle />} title="대표 카테고리로 쓰는 장소가 있습니다">
@@ -179,14 +168,7 @@ export function CategoryFormModal({
               일반 카테고리로 붙은 {category.placeCount}곳은 그대로 유지되고, 새로 고를 때만 목록에서 빠집니다.
             </Text>
           )}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
-              취소
-            </Button>
-            <Button type="submit" loading={save.isPending}>
-              저장
-            </Button>
-          </Group>
+          <FormActions onCancel={onClose} saving={save.isPending} />
         </Stack>
       </form>
     </Modal>
