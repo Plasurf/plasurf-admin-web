@@ -37,5 +37,6 @@ export function formatDaysLeft(daysLeft: number): string {
 /** 여러 기한 중 가장 늦은 것. 하나라도 null(적용 중인 제한의 근거)이면 null. 빈 목록은 넘기지 않는다. */
 export function latestRetention(values: (string | null)[]): string | null {
   if (values.some((v) => v === null)) return null;
-  return values.reduce<string | null>((max, v) => (max === null || v! > max ? v : max), null);
+  // 서버 시각은 소수 자릿수가 일정하지 않아 문자열이 아니라 시각으로 비교한다.
+  return values.reduce<string | null>((max, v) => (max === null || Date.parse(v!) > Date.parse(max) ? v : max), null);
 }
