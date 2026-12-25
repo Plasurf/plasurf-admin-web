@@ -46,6 +46,7 @@ src/
   clients/
     ports/           화면이 의존하는 클라이언트 인터페이스 (AdminClients: auth·adminAccounts·dashboard·places·moderation·taxonomy)
     mock/            메모리 백엔드: store(상태) + authApi·adminsApi·placesApi·taxonomyApi·moderationApi, seed, 지오코딩 흉내
+                     인증 공통 규칙은 authSession(세션 확인·권한)·authTokens(링크·초대 발송)·adminRoles(역할 이력)·loginThrottle(로그인 실패 제한)
     errors.ts        공통 오류 계약을 본뜬 ApiError
     index.ts         VITE_API_MODE에 따라 구현 선택
   features/auth/     세션 조회·만료 처리, 라우트 가드, 로그인·로그아웃, 재설정·초대 수락

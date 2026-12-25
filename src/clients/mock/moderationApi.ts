@@ -19,7 +19,7 @@ import { RETENTION_DAYS, latestRetention } from '../../domain/retention';
 import { hasUnstorableChar, INVALID_CHARACTER, normalizeText, textLength } from '../../domain/text';
 import { ApiError, type ApiFieldError } from '../errors';
 import type { PageParams } from '../ports/common';
-import { requirePermission } from './authApi';
+import { requirePermission } from './authSession';
 import { paginate } from './paginate';
 import type { MockModerationAction, MockReport, MockReportSnapshot, MockState, MockStore } from './store';
 
