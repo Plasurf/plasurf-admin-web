@@ -11,17 +11,17 @@ import { createQueryClient } from './app/queryClient';
 import { theme } from './app/theme';
 import { router } from './app/router';
 import { ClientProvider } from './clients/ClientProvider';
-import { createClients } from './clients';
+import { loadClients } from './clients';
 
 const queryClient = createQueryClient();
-const clients = createClients();
+const { clients, DevPanel } = await loadClients();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MantineProvider theme={theme}>
       <Notifications position="top-right" />
       <QueryClientProvider client={queryClient}>
-        <ClientProvider clients={clients}>
+        <ClientProvider clients={clients} DevPanel={DevPanel}>
           <RouterProvider router={router} />
         </ClientProvider>
       </QueryClientProvider>
