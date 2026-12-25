@@ -48,6 +48,16 @@ describe('mock 장소 검색', () => {
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'ko')));
   });
 
+  it('이름은 로캘이 아니라 유니코드 코드 포인트 순서로 정렬한다', async () => {
+    const backend = await signedIn();
+    // 코드 포인트: 'B'(U+42) < 'Z'(U+5A) < 'b'(U+62) < '가'(U+AC00) < '\uFFFD' < '😀'(U+1F600)
+    // (로캘 정렬은 대소문자를 묶고, UTF-16 코드 단위 정렬은 이모지를 '\uFFFD'보다 앞에 둔다)
+    const names = ['😀 정렬', '가 정렬', 'b 정렬', 'Z 정렬', '\uFFFD 정렬', 'B 정렬'];
+    for (const name of names) await backend.places.create({ ...NEW_PLACE, name });
+    const found = (await backend.places.search({ q: '정렬', limit: 100 })).items.map((p) => p.name);
+    expect(found).toEqual(['B 정렬', 'Z 정렬', 'b 정렬', '가 정렬', '\uFFFD 정렬', '😀 정렬']);
+  });
+
   it('장소명·도로명주소로 찾고 상태로 거른다', async () => {
     const backend = await signedIn();
     expect((await backend.places.search({ q: '연무장' })).items.map((p) => p.name).sort()).toEqual(

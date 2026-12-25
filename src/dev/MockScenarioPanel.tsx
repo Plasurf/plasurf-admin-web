@@ -277,6 +277,12 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
               checked={state.photoProcessingFailure}
               onChange={(event) => backend.dev.setPhotoProcessingFailure(event.currentTarget.checked)}
             />
+            <Switch
+              size="xs"
+              label="사진 처리 지연 (켜 두는 동안 처리가 끝나지 않음)"
+              checked={state.photoProcessingStalled}
+              onChange={(event) => backend.dev.setPhotoProcessingStalled(event.currentTarget.checked)}
+            />
           </Section>
 
           <Section title="로그인 시도 제한">

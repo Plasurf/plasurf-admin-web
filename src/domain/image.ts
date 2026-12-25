@@ -45,7 +45,6 @@ export const IMAGE_PROBLEM_MESSAGES: Record<string, string> = {
   UNSUPPORTED_TYPE: 'JPEG·PNG·WebP 정지 이미지만 올릴 수 있습니다. GIF·애니메이션 이미지는 제외합니다.',
   TOO_LARGE: '한 장당 20MiB 이하, 가로 × 세로 5,000만 픽셀 이하만 올릴 수 있습니다.',
   PROCESSING_FAILED: '이미지를 처리하지 못했습니다. 다른 파일로 다시 시도해 주세요.',
-  PROCESSING_TIMEOUT: '처리 결과를 확인하지 못했습니다. 다시 올려 주세요.',
 };
 
 /**

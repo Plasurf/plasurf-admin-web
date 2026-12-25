@@ -1,6 +1,7 @@
 import { RequestId } from '../../components/QueryStates';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { useReferrerPolicy } from '../../lib/useReferrerPolicy';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -32,6 +33,8 @@ export function TokenPasswordPage(props: {
   /** 링크가 없거나 쓸 수 없을 때의 안내와 다음 행동 */
   invalidLink: ReactNode;
 }) {
+  // 링크 화면은 명세대로 Referer를 보내지 않는다(infrastructure/deployment.md).
+  useReferrerPolicy('no-referrer');
   const token = useLinkToken();
 
   return (
