@@ -40,6 +40,14 @@ export function PlaceListPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useSearchState();
   const [query, setQuery] = useState(search.q ?? '');
+  // 뒤로·앞으로 가기 등으로 주소의 검색어가 바뀌면 입력칸도 맞춘다(렌더 중 상태 조정).
+  const [syncedQ, setSyncedQ] = useState(search.q);
+  if (syncedQ !== search.q) {
+    setSyncedQ(search.q);
+    setQuery(search.q ?? '');
+  }
+  // 필터를 바꿀 때는 입력칸에 보이는 검색어로 함께 검색한다.
+  const typedQ = query.trim() || undefined;
   const result = usePlaceSearch(search);
   const categories = useCategories();
   const items = result.data?.pages.flatMap((page) => page.items) ?? [];
@@ -59,7 +67,7 @@ export function PlaceListPage() {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          setSearch({ ...search, q: query.trim() || undefined });
+          setSearch({ ...search, q: typedQ });
         }}
       >
         <Group gap="sm" mb="md" align="flex-end" wrap="wrap">
@@ -80,7 +88,11 @@ export function PlaceListPage() {
             ]}
             value={search.businessStatus ?? 'all'}
             onChange={(value) =>
-              setSearch({ ...search, businessStatus: value && value !== 'all' ? (value as BusinessStatus) : undefined })
+              setSearch({
+                ...search,
+                q: typedQ,
+                businessStatus: value && value !== 'all' ? (value as BusinessStatus) : undefined,
+              })
             }
             allowDeselect={false}
           />
@@ -93,7 +105,7 @@ export function PlaceListPage() {
             ]}
             value={search.primaryCategoryCode ?? 'all'}
             onChange={(value) =>
-              setSearch({ ...search, primaryCategoryCode: value && value !== 'all' ? value : undefined })
+              setSearch({ ...search, q: typedQ, primaryCategoryCode: value && value !== 'all' ? value : undefined })
             }
             allowDeselect={false}
           />

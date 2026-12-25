@@ -62,13 +62,21 @@ export function PlacePhotosField({
   // 비동기 처리가 끝났을 때 최신 목록에 덧붙이기 위해 ref로 둔다.
   const photosRef = useRef(photos);
   photosRef.current = photos;
-  const mounted = useRef(true);
-  useEffect(
-    () => () => {
+  // StrictMode는 effect를 마운트 → 정리 → 다시 마운트하므로, 마운트할 때마다 true로 되돌린다.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
+  /** 취소한 업로드. 진행 중인 처리 조회가 끝나도 목록에 넣지 않는다. */
+  const cancelled = useRef(new Set<string>());
+  const stopped = (key: string) => !mounted.current || cancelled.current.has(key);
+  const cancel = (key: string) => {
+    cancelled.current.add(key);
+    updatePending(key, null);
+  };
 
   const inFlight = pending.filter((p) => p.status !== 'failed').length;
   const remaining = PLACE_PHOTO_MAX - photos.length - inFlight;
@@ -92,13 +100,14 @@ export function PlacePhotosField({
     } catch (e) {
       return fail(key, isApiError(e) ? e.fieldErrors[0]?.code : undefined);
     }
-    if (!mounted.current) return;
+    if (stopped(key)) return;
     updatePending(key, { status: 'processing' });
     for (let attempt = 0; attempt < POLL_LIMIT; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-      if (!mounted.current) return;
+      if (stopped(key)) return;
       try {
         const result = await check.mutateAsync(uploadId);
+        if (stopped(key)) return;
         if (result.status === 'ready' && result.previewUrl) {
           updatePending(key, null);
           // 여러 장이 거의 동시에 끝나도 서로 덮어쓰지 않게, 렌더를 기다리지 않고 ref를 바로 갱신한다.
@@ -272,6 +281,18 @@ export function PlacePhotosField({
             >
               {item.status !== 'failed' ? (
                 <>
+                  <ActionIcon
+                    pos="absolute"
+                    top={4}
+                    right={4}
+                    size="sm"
+                    variant="subtle"
+                    color="gray"
+                    aria-label={`${item.fileName} 업로드 취소`}
+                    onClick={() => cancel(item.key)}
+                  >
+                    <IconX size={14} />
+                  </ActionIcon>
                   <Loader size="sm" />
                   <Text size="xs" c="dimmed">
                     {item.status === 'uploading' ? '올리는 중' : '변환 중'}

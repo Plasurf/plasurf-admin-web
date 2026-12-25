@@ -26,7 +26,7 @@ import { isApiError } from '../../clients/errors';
 import { CategoryIcon } from '../../components/CategoryIcon';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError, SectionLoader, RequestId } from '../../components/QueryStates';
-import { applyServerFieldErrors } from '../../components/formErrors';
+import { applyServerFieldErrors, hasFormFieldError } from '../../components/formErrors';
 import { toKstInput } from '../../components/format';
 import { useUnsavedChangesGuard } from '../../components/useUnsavedChangesGuard';
 import {
@@ -57,14 +57,15 @@ import { analyzeConflict, mergeValues } from './placeConflict';
 import { placeKeys, useCreatePlace, usePlace, useUpdatePlace } from './queries';
 
 export function PlaceNewPage() {
-  return <PlaceEditor original={null} />;
+  return <PlaceEditor initial={null} />;
 }
 
 export function PlaceEditPage() {
   const { placeId = '' } = useParams();
   const place = usePlace(placeId);
   if (place.isPending) return <SectionLoader />;
-  if (place.isError) {
+  // 이미 읽은 장소가 있으면 백그라운드 재조회가 실패해도 편집 화면(과 입력 중인 값)을 유지한다.
+  if (place.isError && !place.data) {
     return (
       <>
         <PageHeader title="장소" back={{ to: '/places', label: '장소 목록' }} />
@@ -76,16 +77,24 @@ export function PlaceEditPage() {
       </>
     );
   }
-  return <PlaceEditor key={placeId} original={place.data} />;
+  return <PlaceEditor key={placeId} initial={place.data} />;
 }
 
-function PlaceEditor({ original }: { original: AdminPlace | null }) {
+/** 폼의 필드 이름. 이 밖의 필드 오류(예: expectedVersion)는 일반 오류로 보여준다. */
+const FORM_FIELDS = Object.keys(toFormValues(null));
+
+function PlaceEditor({ initial }: { initial: AdminPlace | null }) {
   const navigate = useNavigate();
   const categories = useCategories();
   const labels = useLabels();
   const { places } = useClients();
   const queryClient = useQueryClient();
-  // 저장 후 원래 값이 바뀌므로 검증할 때마다 최신 원래 값으로 스키마를 만든다.
+  /**
+   * 편집 기준이 되는 장소. 편집을 시작할 때 고정하고, 저장에 성공했거나 충돌 후 최신 장소로 다시 맞출 때만 바꾼다.
+   * 조회 캐시가 창 포커스 등으로 새 버전을 받아도 따라가지 않아야, 그 사이 다른 관리자의 변경을 409로 알아챈다.
+   */
+  const [original, setOriginal] = useState(initial);
+  // 검증과 expectedVersion은 콜백에서 읽으므로 ref로도 둔다.
   const originalRef = useRef(original);
   originalRef.current = original;
 
@@ -131,6 +140,8 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
           });
         }
         if (original) {
+          setOriginal(saved);
+          originalRef.current = saved;
           form.reset(toFormValues(saved));
           notifications.show({ color: 'green', message: '저장했습니다.' });
         } else {
@@ -142,8 +153,10 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
       onError: (error) => {
         // 다른 관리자가 먼저 고쳤다: 입력은 그대로 두고 최신 장소를 읽어 비교 화면을 띄운다.
         if (isApiError(error) && error.code === 'PLACE_VERSION_CONFLICT' && original) {
-          places
-            .get(original.place.id)
+          // fetchQuery로 읽어야 401 같은 오류가 전역 처리(세션 만료 → 로그인)를 거친다.
+          const placeId = original.place.id;
+          queryClient
+            .fetchQuery({ queryKey: placeKeys.detail(placeId), queryFn: () => places.get(placeId), staleTime: 0 })
             .then((latest) => {
               setConflict({ latest, base: toFormValues(original) });
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -165,16 +178,16 @@ function PlaceEditor({ original }: { original: AdminPlace | null }) {
 
   const showGenericError =
     !!mutation.error &&
+    !hasFormFieldError(mutation.error, FORM_FIELDS, PLACE_FIELD_MAP) &&
     !(
       isApiError(mutation.error) &&
-      (mutation.error.fieldErrors.length > 0 ||
-        mutation.error.code === 'PLACE_PHOTO_UPLOAD_UNAVAILABLE' ||
-        mutation.error.code === 'PLACE_VERSION_CONFLICT')
+      (mutation.error.code === 'PLACE_PHOTO_UPLOAD_UNAVAILABLE' || mutation.error.code === 'PLACE_VERSION_CONFLICT')
     );
 
   /** 최신 장소를 새 기준으로 삼고(이후 저장은 최신 버전으로), 편집 값을 정한다. */
   const rebase = (latest: AdminPlace, next: PlaceFormValues | null) => {
     queryClient.setQueryData(placeKeys.detail(latest.place.id), latest);
+    setOriginal(latest);
     originalRef.current = latest;
     const latestValues = toFormValues(latest);
     form.reset(latestValues);

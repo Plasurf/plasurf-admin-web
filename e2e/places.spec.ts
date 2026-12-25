@@ -42,6 +42,34 @@ test('사진: HEIC는 변환 안내, 애니메이션 PNG는 업로드 뒤 거절
   await expect(page.getByText('사진 (0/5)')).toBeVisible();
 });
 
+test('사진: 올리거나 변환 중인 사진은 취소할 수 있다', async ({ page }) => {
+  await login(page, '/places/10000000-0000-4000-8000-000000000002'); // 파운드 서울
+  await page.locator('input[type=file]').setInputFiles([{ name: 'a.png', mimeType: 'image/png', buffer: TINY_PNG }]);
+  await page.getByRole('button', { name: 'a.png 업로드 취소' }).click();
+  await expect(page.getByText('a.png')).toHaveCount(0);
+  await page.waitForTimeout(2_000); // 변환(0.9초)이 끝나도 목록에 들어오지 않는다.
+  await expect(page.getByText('사진 (0/5)')).toBeVisible();
+  await expect(page.getByText('새 사진', { exact: true })).toHaveCount(0);
+});
+
+test('검색칸은 주소의 검색어를 따르고, 필터를 바꾸면 입력한 검색어로 함께 찾는다', async ({ page }) => {
+  await login(page, '/places?q=서울숲');
+  // 새로 불러오면 mock이 초기화되므로 앱 안에서 주소만 바꾼다.
+  await page.evaluate(() => {
+    history.pushState(null, '', '/places?q=오후');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByLabel('검색어')).toHaveValue('오후');
+  await page.goBack();
+  await expect(page.getByLabel('검색어')).toHaveValue('서울숲');
+
+  await page.getByLabel('검색어').fill('파운드');
+  await page.getByRole('combobox', { name: '영업 상태' }).click();
+  await page.getByRole('option', { name: '영업 중' }).click();
+  await expect(page).toHaveURL(/q=%ED%8C%8C%EC%9A%B4%EB%93%9C/);
+  await expect(page.getByRole('row').filter({ hasText: '파운드 서울' }).first()).toBeVisible();
+});
+
 test('대표 카테고리 필터로 장소를 거른다', async ({ page }) => {
   await login(page, '/places?category=culture');
   await expect(page.getByRole('row').filter({ hasText: '서울숲' }).first()).toBeVisible();

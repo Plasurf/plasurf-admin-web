@@ -48,3 +48,19 @@ test('동시 수정 충돌: 내 변경을 버리고 최신 정보로 맞출 수 
   await expect(page.getByRole('textbox', { name: '장소 이름' })).toHaveValue('파운드 서울 (본점)');
   await expect(page.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
 });
+
+test('동시 수정 충돌: 창 포커스로 장소를 다시 읽어도 편집 기준은 그대로라 충돌을 알아챈다', async ({ page }) => {
+  await login(page, '/places/10000000-0000-4000-8000-000000000002');
+  await page.getByRole('textbox', { name: '장소 이름' }).fill('파운드 서울 성수점');
+  await page.getByRole('button', { name: 'Mock' }).click();
+  await page.getByRole('button', { name: '다른 관리자가 이 장소를 수정' }).click();
+  await page.keyboard.press('Escape');
+
+  // 다른 창에 갔다 돌아온 것처럼 포커스 재조회를 일으키고, mock 응답 지연(350ms)보다 길게 기다린다.
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(800);
+
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await expect(page.getByTestId('place-conflict')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '장소 이름' })).toHaveValue('파운드 서울 성수점');
+});
