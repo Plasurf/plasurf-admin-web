@@ -1,3 +1,4 @@
+import type { LabelType } from '../../domain/taxonomy';
 import type { RoleCode } from '../../domain/admin';
 import type { BusinessStatus, PlaceRegion } from '../../domain/place';
 import { ApiError } from '../errors';
@@ -84,6 +85,7 @@ export interface MockLoginThrottle {
 export interface MockCategoryRecord {
   code: string;
   name: string;
+  description: string | null;
   iconCode: string;
   sortOrder: number;
   active: boolean;
@@ -92,6 +94,8 @@ export interface MockCategoryRecord {
 export interface MockLabelRecord {
   code: string;
   name: string;
+  description: string | null;
+  type: LabelType;
   active: boolean;
 }
 
@@ -237,7 +241,8 @@ export interface MockState {
   moderationActions: MockModerationAction[];
 }
 
-const STORAGE_KEY = 'plasurf-admin-mock-v8';
+// v9: 초기 카테고리 11개와 분류 설명·레이블 타입. 이전 상태는 버리고 새 seed로 시작한다.
+const STORAGE_KEY = 'plasurf-admin-mock-v9';
 
 export interface MockStoreOptions {
   /** 상태 보존용. 없으면 메모리에만 둔다. */

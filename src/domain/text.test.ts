@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasUnstorableChar } from './text';
+import { hasUnstorableChar, normalizeAddress } from './text';
 
 describe('저장할 수 없는 문자', () => {
   it('널 문자와 짝 없는 서로게이트를 찾는다', () => {
@@ -15,5 +15,13 @@ describe('저장할 수 없는 문자', () => {
     expect(hasUnstorableChar('')).toBe(false);
     expect(hasUnstorableChar(null)).toBe(false);
     expect(hasUnstorableChar(undefined)).toBe(false);
+  });
+});
+
+describe('normalizeAddress', () => {
+  it('NFC·앞뒤 공백 제거 후 내부 연속 공백 문자를 한 칸으로 줄인다', () => {
+    expect(normalizeAddress(' 서울　성동구\t\n서울숲2길  18 ')).toBe('서울 성동구 서울숲2길 18');
+    expect(normalizeAddress('   ')).toBeNull();
+    expect(normalizeAddress(null)).toBeNull();
   });
 });

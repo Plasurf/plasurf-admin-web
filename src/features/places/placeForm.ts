@@ -19,6 +19,7 @@ import {
 import {
   hasUnstorableChar,
   INVALID_CHARACTER,
+  normalizeAddress,
   INVALID_CHARACTER_MESSAGE,
   normalizeOptionalText,
   normalizeText,
@@ -251,8 +252,8 @@ export function toPlaceWrite(values: PlaceFormValues, original: AdminPlace | nul
   };
   const opening = { openedOn: values.openedOn || null, openingSource: normalizeOptionalText(values.openingSource) };
   const text = {
-    roadAddress: normalizeOptionalText(values.roadAddress),
-    lotAddress: normalizeOptionalText(values.lotAddress),
+    roadAddress: normalizeAddress(values.roadAddress),
+    lotAddress: normalizeAddress(values.lotAddress),
     locationDetail: normalizeOptionalText(values.locationDetail),
     description: normalizeOptionalText(values.description),
   };

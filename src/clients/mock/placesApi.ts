@@ -23,6 +23,7 @@ import {
 import {
   hasUnstorableChar,
   INVALID_CHARACTER,
+  normalizeAddress,
   normalizeOptionalText,
   normalizeText,
   textLength,
@@ -118,8 +119,8 @@ function applyWrite(base: Draft, write: PlaceWrite): Draft {
   if (write.categoryCodes !== undefined) next.categoryCodes = [...new Set(write.categoryCodes)];
   if (write.primaryCategoryCode !== undefined) next.primaryCategoryCode = write.primaryCategoryCode;
   if (write.labelCodes !== undefined) next.labelCodes = [...new Set(write.labelCodes)];
-  if (write.roadAddress !== undefined) next.roadAddress = normalizeOptionalText(write.roadAddress);
-  if (write.lotAddress !== undefined) next.lotAddress = normalizeOptionalText(write.lotAddress);
+  if (write.roadAddress !== undefined) next.roadAddress = normalizeAddress(write.roadAddress);
+  if (write.lotAddress !== undefined) next.lotAddress = normalizeAddress(write.lotAddress);
   if (write.locationDetail !== undefined) next.locationDetail = normalizeOptionalText(write.locationDetail);
   if (write.description !== undefined) next.description = normalizeOptionalText(write.description);
   if (write.businessStatus !== undefined) next.businessStatus = write.businessStatus;

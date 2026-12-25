@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Badge, Button, Group, Table, Text } from '@mantine/core';
 import { IconPencil, IconPlus } from '@tabler/icons-react';
 import { QueryError, SectionLoader } from '../../components/QueryStates';
-import type { AdminLabel } from '../../domain/taxonomy';
+import { LABEL_TYPE_LABELS, type AdminLabel } from '../../domain/taxonomy';
 import { LabelFormModal } from './LabelFormModal';
 import { useLabels } from './queries';
 
@@ -14,7 +14,8 @@ export function LabelsTab() {
     <>
       <Group justify="space-between" mb="sm">
         <Text size="sm" c="dimmed">
-          음식·시설·이용 특성을 나타냅니다. 대표가 없고 장소당 개수 제한이 없습니다. 확인된 특성만 붙입니다.
+          음식 계열·대표 메뉴·분위기·시설·이용 조건을 나타냅니다. 대표가 없고 장소당 개수 제한이 없습니다. 확인된 특성만
+          붙입니다.
         </Text>
         <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>
           레이블 추가
@@ -26,11 +27,12 @@ export function LabelsTab() {
       ) : labels.isError ? (
         <QueryError error={labels.error} onRetry={() => void labels.refetch()} />
       ) : (
-        <Table.ScrollContainer minWidth={560}>
+        <Table.ScrollContainer minWidth={640}>
           <Table verticalSpacing="sm" highlightOnHover>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>이름</Table.Th>
+                <Table.Th>타입</Table.Th>
                 <Table.Th>코드</Table.Th>
                 <Table.Th>사용 장소</Table.Th>
                 <Table.Th>상태</Table.Th>
@@ -40,7 +42,15 @@ export function LabelsTab() {
             <Table.Tbody>
               {(labels.data ?? []).map((label) => (
                 <Table.Tr key={label.code} c={label.active ? undefined : 'dimmed'}>
-                  <Table.Td>{label.name}</Table.Td>
+                  <Table.Td>
+                    {label.name}
+                    {label.description && (
+                      <Text size="xs" c="dimmed" lineClamp={2} maw={360}>
+                        {label.description}
+                      </Text>
+                    )}
+                  </Table.Td>
+                  <Table.Td>{LABEL_TYPE_LABELS[label.type]}</Table.Td>
                   <Table.Td>
                     <Text size="sm" ff="monospace">
                       {label.code}

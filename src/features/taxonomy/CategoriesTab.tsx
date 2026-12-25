@@ -50,6 +50,11 @@ export function CategoriesTab() {
                       <CategoryIcon iconCode={category.iconCode} />
                       {category.name}
                     </Group>
+                    {category.description && (
+                      <Text size="xs" c="dimmed" lineClamp={2} maw={360}>
+                        {category.description}
+                      </Text>
+                    )}
                   </Table.Td>
                   <Table.Td>
                     <Text size="sm" ff="monospace">
