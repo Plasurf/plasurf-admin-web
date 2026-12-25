@@ -30,9 +30,17 @@ import { RetentionLabel } from './Retention';
  */
 export function ReportTargetPage() {
   const { targetType = '', targetId = '' } = useParams();
-  const type = REPORT_TARGET_TYPES.includes(targetType as ReportTargetType)
-    ? (targetType as ReportTargetType)
-    : 'profile';
+  if (!REPORT_TARGET_TYPES.includes(targetType as ReportTargetType)) {
+    return (
+      <>
+        <PageHeader title="신고 대상" back={{ to: '/reports', label: '신고 목록' }} />
+        <Alert color="gray" icon={<IconAlertCircle />}>
+          잘못된 신고 대상 주소입니다. 신고 목록에서 대상을 골라 주세요.
+        </Alert>
+      </>
+    );
+  }
+  const type = targetType as ReportTargetType;
   return <TargetDetail key={`${type}:${targetId}`} type={type} id={targetId} />;
 }
 
@@ -53,12 +61,15 @@ function TargetDetail({ type, id }: { type: ReportTargetType; id: string }) {
   const latestSnapshot = snapshots.find((q) => q.data?.id === reports.data?.[0]?.snapshotId)?.data;
 
   const back = { to: '/reports', label: '신고 목록' };
-  if (counts.isError || reports.isError) {
-    const error = counts.error ?? reports.error;
+  // 조치 이력도 대상이 있는지 판단하는 데 쓰므로, 실패하면 "찾을 수 없음" 대신 오류를 보여준다.
+  if (counts.isError || reports.isError || actions.isError) {
     return (
       <>
         <PageHeader title="신고 대상" back={back} />
-        <QueryError error={error} onRetry={() => void (counts.refetch(), reports.refetch())} />
+        <QueryError
+          error={counts.error ?? reports.error ?? actions.error}
+          onRetry={() => void (counts.refetch(), reports.refetch(), actions.refetch())}
+        />
       </>
     );
   }
@@ -145,7 +156,17 @@ function TargetDetail({ type, id }: { type: ReportTargetType; id: string }) {
           title="신고 당시 증빙"
           description="신고가 접수된 콘텐츠 버전별로 고정된 내용입니다. 최신 버전부터 보여줍니다."
         >
-          {snapshots.length === 0 || snapshots.some((s) => s.isPending) ? (
+          {snapshotIds.length === 0 ? (
+            // 근거 신고 없이 건 제한이나, 신고가 모두 보관 기한을 넘긴 대상
+            <Text size="sm" c="dimmed">
+              보관 중인 신고가 없어 볼 수 있는 증빙이 없습니다.
+            </Text>
+          ) : snapshots.some((s) => s.isError) ? (
+            <QueryError
+              error={snapshots.find((s) => s.isError)!.error}
+              onRetry={() => snapshots.filter((s) => s.isError).forEach((s) => void s.refetch())}
+            />
+          ) : snapshots.some((s) => s.isPending) ? (
             <SectionLoader />
           ) : (
             <Stack gap="lg">
@@ -175,13 +196,7 @@ function TargetDetail({ type, id }: { type: ReportTargetType; id: string }) {
         </Section>
 
         <Section title="조치 이력">
-          {actions.isPending ? (
-            <SectionLoader />
-          ) : actions.isError ? (
-            <QueryError error={actions.error} onRetry={() => void actions.refetch()} />
-          ) : (
-            <ActionHistory actions={actions.data} />
-          )}
+          <ActionHistory actions={actions.data} />
         </Section>
       </Stack>
     </Box>

@@ -1,7 +1,7 @@
 import { Badge, Text } from '@mantine/core';
 import { IconClockHour4 } from '@tabler/icons-react';
 import { formatDate } from '../../components/format';
-import { RETENTION_DAYS, retentionState } from '../../domain/retention';
+import { RETENTION_DAYS, formatDaysLeft, retentionState } from '../../domain/retention';
 
 /**
  * 파기 예정 표시. null은 적용 중인 제한의 근거라 아직 기한이 정해지지 않았다는 뜻이다.
@@ -33,13 +33,13 @@ export function RetentionLabel({ retainUntil, compact = false }: { retainUntil: 
   if (state.kind === 'soon') {
     return (
       <Badge color="amber" variant="light" size="sm" leftSection={<IconClockHour4 size={11} />}>
-        D-{state.daysLeft} · {formatDate(state.at)} 파기
+        {formatDaysLeft(state.daysLeft)} · {formatDate(state.at)} 파기
       </Badge>
     );
   }
   return (
     <Text size={compact ? 'xs' : 'sm'} c={compact ? 'dimmed' : undefined}>
-      {formatDate(state.at)} 파기 예정 (D-{state.daysLeft})
+      {formatDate(state.at)} 파기 예정 ({formatDaysLeft(state.daysLeft)})
     </Text>
   );
 }

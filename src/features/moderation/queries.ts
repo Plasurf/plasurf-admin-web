@@ -69,11 +69,12 @@ export function useSnapshots(ids: string[]) {
   });
 }
 
-export function useTargetActions(type: ReportTargetType, id: string) {
+export function useTargetActions(type: ReportTargetType, id: string, enabled = true) {
   const { moderation } = useClients();
   return useQuery({
     queryKey: moderationKeys.actions({ type, id }),
     queryFn: () => fetchAllPages((p) => moderation.listActions({ ...p, targetType: type, targetId: id })),
+    enabled,
   });
 }
 

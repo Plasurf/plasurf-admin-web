@@ -10,18 +10,31 @@ export const RETENTION_DAYS = 90;
 export const PURGE_WARNING_DAYS = 14;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+/** 한국 시간 기준 날짜 번호. 화면의 파기 날짜(formatDate)와 같은 달력으로 일수를 센다. */
+const kstDay = (ms: number) => Math.floor((ms + KST_OFFSET_MS) / DAY_MS);
 
 export type RetentionState =
   { kind: 'held' } | { kind: 'scheduled' | 'soon'; daysLeft: number; at: string } | { kind: 'expired'; at: string };
 
+/**
+ * daysLeft는 오늘(한국 날짜)부터 파기 날짜까지의 날 수다. 0이면 오늘 파기(D-day)된다.
+ * 시각이 이미 지났으면 expired.
+ */
 export function retentionState(retainUntil: string | null, now: number = Date.now()): RetentionState {
   if (retainUntil === null) return { kind: 'held' };
-  const daysLeft = Math.ceil((Date.parse(retainUntil) - now) / DAY_MS);
-  if (daysLeft <= 0) return { kind: 'expired', at: retainUntil };
+  const at = Date.parse(retainUntil);
+  if (at <= now) return { kind: 'expired', at: retainUntil };
+  const daysLeft = kstDay(at) - kstDay(now);
   return { kind: daysLeft <= PURGE_WARNING_DAYS ? 'soon' : 'scheduled', daysLeft, at: retainUntil };
 }
 
-/** 여러 기한 중 가장 늦은 것. 하나라도 null(적용 중인 제한의 근거)이면 null */
+/** D-n 표기. 오늘 파기되면 D-day */
+export function formatDaysLeft(daysLeft: number): string {
+  return daysLeft === 0 ? 'D-day' : `D-${daysLeft}`;
+}
+
+/** 여러 기한 중 가장 늦은 것. 하나라도 null(적용 중인 제한의 근거)이면 null. 빈 목록은 넘기지 않는다. */
 export function latestRetention(values: (string | null)[]): string | null {
   if (values.some((v) => v === null)) return null;
   return values.reduce<string | null>((max, v) => (max === null || v! > max ? v : max), null);

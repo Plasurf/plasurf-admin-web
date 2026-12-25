@@ -27,6 +27,7 @@ import {
   type MockFailureMode,
 } from '../clients/mock/mockBackend';
 import { sessionQueryKey, useSession } from '../features/auth/session';
+import type { ReportTargetType } from '../domain/moderation';
 import { adminKeys } from '../features/admins/queries';
 import { endSession, startSession } from '../features/auth/sessionActions';
 
@@ -38,8 +39,15 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
   const [opened, setOpened] = useState(false);
   const state = useSyncExternalStore(backend.subscribe, backend.getState);
   const queryClient = useQueryClient();
+  const location = useLocation();
   // 장소 수정 화면(/places/:id)에 있을 때만 동시 수정 흉내를 보여준다.
-  const placeMatch = useLocation().pathname.match(/^\/places\/([^/]+)$/);
+  const placeMatch = location.pathname.match(/^\/places\/([^/]+)$/);
+  // 조치 작성 화면에서는 다른 관리자가 먼저 처리한 상황을 만들 수 있다.
+  const actionParams = location.pathname === '/reports/actions/new' ? new URLSearchParams(location.search) : null;
+  const actionTarget =
+    actionParams?.get('targetType') && actionParams.get('targetId')
+      ? { type: actionParams.get('targetType') as ReportTargetType, id: actionParams.get('targetId')! }
+      : null;
   const editingPlaceId = placeMatch && placeMatch[1] !== 'new' ? placeMatch[1] : null;
   const { auth } = useClients();
   const session = useSession().data;
@@ -107,6 +115,25 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
                 }}
               >
                 다른 관리자가 이 장소를 수정
+              </Button>
+            </Section>
+          )}
+
+          {actionTarget && (
+            <Section title="지금 보는 조치 대상">
+              <Text size="xs" c="dimmed">
+                다른 관리자가 먼저 이 대상을 처리한 상황을 만듭니다(제한 중이면 해제, 아니면 제한). 이 화면에서 저장하면
+                상태 충돌 안내가 뜹니다.
+              </Text>
+              <Button
+                size="xs"
+                variant="light"
+                onClick={() => {
+                  backend.dev.simulateConcurrentModeration(actionTarget.type, actionTarget.id);
+                  notifications.show({ message: '다른 관리자가 이 대상을 처리했습니다(mock).' });
+                }}
+              >
+                다른 관리자가 이 대상을 처리
               </Button>
             </Section>
           )}

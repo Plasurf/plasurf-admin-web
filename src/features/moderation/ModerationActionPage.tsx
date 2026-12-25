@@ -36,7 +36,7 @@ import {
   useSnapshot,
   useTargetActions,
 } from './queries';
-import { TargetTitle, useNavPreview } from './targetTitle';
+import { TargetTitle, previewState, useNavPreview } from './targetTitle';
 import { TargetCard } from './TargetCard';
 
 /**
@@ -80,7 +80,7 @@ function ActionLoader({
   const latestSnapshot = useSnapshot(navPreview === undefined ? reports.data?.[0]?.snapshotId : undefined);
 
   const loading = counts.isPending || actions.isPending || reports.isPending || (type === 'profile' && owned.isPending);
-  const error = counts.error ?? actions.error ?? reports.error;
+  const error = counts.error ?? actions.error ?? reports.error ?? (type === 'profile' ? owned.error : null);
   if (loading) return <SectionLoader />;
   if (error) {
     return (
@@ -88,7 +88,7 @@ function ActionLoader({
         <PageHeader title="조치 작성" back={{ to: '/reports', label: '신고 목록' }} />
         <QueryError
           error={error}
-          onRetry={() => void (counts.refetch(), actions.refetch(), reports.refetch())}
+          onRetry={() => void (counts.refetch(), actions.refetch(), reports.refetch(), owned.refetch())}
           notFoundMessage="조치할 대상을 찾을 수 없습니다."
         />
       </>
@@ -108,10 +108,11 @@ function ActionLoader({
   );
   const contentReports = (owned.data ?? []).filter((r) => r.targetType !== 'profile');
   return (
+    // 다른 관리자가 먼저 처리해 active가 바뀌어도 폼을 새로 만들지 않는다. 충돌 안내와 입력한 근거를 남긴 채
+    // 제한/해제 모드만 최신 상태를 따른다.
     <ActionForm
-      // 상태가 바뀌면(다른 관리자가 먼저 처리) 폼을 새로 만든다.
-      key={active?.id ?? 'none'}
       target={{ targetType: type, targetId }}
+      navPreview={navPreview}
       targetCard={targetCard}
       active={active}
       targetReports={reports.data!}
@@ -138,6 +139,7 @@ type Values = z.infer<typeof schema>;
 
 function ActionForm({
   target,
+  navPreview,
   targetCard,
   active,
   targetReports,
@@ -145,6 +147,7 @@ function ActionForm({
   initialReportIds,
 }: {
   target: { targetType: ReportTargetType; targetId: string };
+  navPreview: ReturnType<typeof useNavPreview>;
   targetCard: ReactNode;
   active: ModerationAction | null;
   targetReports: AdminReportSummary[];
@@ -184,7 +187,11 @@ function ActionForm({
             color: 'green',
             message: release ? '노출 제한을 해제했습니다.' : '노출 제한을 기록했습니다.',
           });
-          navigate(targetPath(target.targetType, target.targetId), { replace: true });
+          // 목록에서 받은 미리보기 제목을 대상 화면에 그대로 넘긴다.
+          navigate(targetPath(target.targetType, target.targetId), {
+            replace: true,
+            ...(navPreview !== undefined && { state: previewState(navPreview) }),
+          });
         },
         onError: (error) =>
           applyServerFieldErrors(error, form.setError, {

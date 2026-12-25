@@ -1,3 +1,4 @@
+import type { ReportTargetType } from '../../domain/moderation';
 import { createAdminsApi } from './adminsApi';
 import { createAuthApi, hasDueInvitations, seedAuthState, settleInvitations } from './authApi';
 import { SEED_CATEGORIES, SEED_LABELS, seedPlaces } from './catalogSeed';
@@ -82,6 +83,36 @@ export function createMockBackend({
           if (!place.labelCodes.includes('parking')) place.labelCodes = [...place.labelCodes, 'parking'];
           place.version = (place.version ?? 1) + 1;
           place.updatedAt = new Date().toISOString();
+        });
+      },
+      /**
+       * 다른 관리자가 이 대상을 먼저 처리한 상황을 만든다. 적용 중인 제한이 있으면 해제하고, 없으면 제한한다.
+       * 조치 작성 화면에서 저장하면 409 MODERATION_CONFLICT가 난다.
+       */
+      simulateConcurrentModeration(targetType: ReportTargetType, targetId: string) {
+        store.update((draft) => {
+          const owner = draft.admins.find((a) => a.roleCodes.includes('OWNER'))!;
+          const at = new Date().toISOString();
+          const active = draft.moderationActions.find(
+            (a) =>
+              a.targetType === targetType &&
+              a.targetId === targetId &&
+              a.actionType === 'restrictVisibility' &&
+              !a.endedAt,
+          );
+          if (active) active.endedAt = at;
+          draft.moderationActions.push({
+            id: crypto.randomUUID(),
+            targetType,
+            targetId,
+            actionType: active ? 'releaseVisibility' : 'restrictVisibility',
+            reason: '다른 관리자가 먼저 기록한 조치(mock)',
+            reportIds: [],
+            reversesActionId: active?.id ?? null,
+            actorAdminId: owner.id,
+            createdAt: at,
+            endedAt: null,
+          });
         });
       },
       reset: store.reset,

@@ -88,3 +88,37 @@ test('신고 증빙 사진은 열람 경로를 따라가 이미지로 보인다'
     expect(await photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   }
 });
+
+test('조치 충돌: 다른 관리자가 먼저 처리하면 안내를 띄우고, 입력한 근거는 남긴 채 최신 상태로 바뀐다', async ({
+  page,
+}) => {
+  await login(page, '/reports/targets/review/32000000-0000-4000-8000-000000000002');
+  await page.getByRole('link', { name: '노출 제한 작성' }).click();
+  await page.getByPlaceholder(/외부 쿠폰 링크/).fill('할인코드로 외부 가입을 유도하는 광고 리뷰');
+
+  await page.getByRole('button', { name: 'Mock' }).click();
+  await page.getByRole('button', { name: '다른 관리자가 이 대상을 처리' }).click();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: '노출 제한 기록' }).click();
+  await expect(page.getByText('대상의 상태가 바뀌었습니다')).toBeVisible();
+  // 다른 관리자가 제한했으므로 해제 작성으로 바뀌고, 입력은 그대로다.
+  await expect(page.getByRole('heading', { name: '노출 제한 해제' })).toBeVisible();
+  await expect(page.getByPlaceholder(/재검토 결과/)).toHaveValue('할인코드로 외부 가입을 유도하는 광고 리뷰');
+});
+
+test('신고 내용: 게시글 신고를 근거로 건 작성자 프로필 제한도 보여준다', async ({ page }) => {
+  await login(page, '/reports/35000000-0000-4000-8000-000000000005');
+  await expect(page.getByText('광고 목적 계정.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('link', { name: '프로필 조치' })).toBeVisible();
+  await expect(page.getByText('아직 이 신고를 근거로 한 조치가 없습니다.')).toHaveCount(0);
+});
+
+test('신고 없이 제한한 대상은 증빙 영역에 증빙 없음을 보여준다', async ({ page }) => {
+  // 신고가 없는 프로필(soom.days)을 바로 제한한다.
+  await login(page, '/reports/actions/new?targetType=profile&targetId=30000000-0000-4000-8000-000000000004');
+  await page.getByPlaceholder(/외부 쿠폰 링크/).fill('운영 기준 위반 확인');
+  await page.getByRole('button', { name: '노출 제한 기록' }).click();
+  await expect(page.getByText('노출 제한을 기록했습니다.')).toBeVisible();
+  await expect(page.getByText('보관 중인 신고가 없어 볼 수 있는 증빙이 없습니다.')).toBeVisible();
+});
