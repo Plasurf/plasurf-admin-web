@@ -17,18 +17,18 @@ import {
 import { IconAlertCircle, IconChevronRight } from '@tabler/icons-react';
 import { formatDateTime } from '../../components/format';
 import { hasPermission } from '../../domain/permissions';
-import { previewState, previewTitle } from '../../features/moderation/targetTitle';
-import { useCurrentSession } from '../../features/auth/session';
-import { AdminStatusBadge, needsReissue } from '../../features/admins/AdminStatus';
-import { useAdminAccounts } from '../../features/admins/queries';
+import { previewState, previewTitle } from '../moderation/targetTitle';
+import { useCurrentSession } from '../auth/session';
+import { AdminStatusBadge, needsReissue } from '../admins/AdminStatus';
+import { useAdminAccounts } from '../admins/queries';
 import {
   useActiveRestrictionCount,
   useRecentReportTargets,
   useTemporarilyClosedPlaceCount,
   useUnrestrictedTargetCount,
-} from '../../features/home/queries';
-import { RestrictionBadge, TargetTypeBadge, targetPath } from '../../features/moderation/parts';
-import { SECTION_NAV } from '../navigation';
+} from './queries';
+import { RestrictionBadge, TargetTypeBadge, targetPath } from '../moderation/parts';
+import { SECTION_NAV } from '../../app/navigation';
 
 /** 로그인 후 첫 화면: 역할에 맞는 오늘의 운영 요약과 바로가기 */
 export function HomePage() {

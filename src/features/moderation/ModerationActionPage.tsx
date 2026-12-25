@@ -28,14 +28,7 @@ import {
   textLength,
 } from '../../domain/text';
 import { ReasonBadge, Section, TargetTypeBadge, targetPath } from './parts';
-import {
-  activeRestrictionOf,
-  useCreateAction,
-  useReportCounts,
-  useReports,
-  useSnapshot,
-  useTargetActions,
-} from './queries';
+import { useCreateAction, useSnapshot, useTargetOverview } from './queries';
 import { TargetTitle, previewState, useNavPreview } from './targetTitle';
 import { TargetCard } from './TargetCard';
 
@@ -71,30 +64,22 @@ function ActionLoader({
   targetId: string;
   initialReportIds: string[];
 }) {
-  // 대상 하나를 조회하는 API가 없어 신고 수·신고 목록·조치 이력을 조합한다.
   const navPreview = useNavPreview();
-  const counts = useReportCounts(type, targetId);
-  const actions = useTargetActions(type, targetId);
-  const reports = useReports({ targetType: type, targetId });
-  const owned = useReports({ ownerProfileId: targetId }, type === 'profile');
-  const latestSnapshot = useSnapshot(navPreview === undefined ? reports.data?.[0]?.snapshotId : undefined);
+  const overview = useTargetOverview(type, targetId);
+  const latestSnapshot = useSnapshot(
+    navPreview === undefined && overview.status === 'ready' ? overview.reports[0]?.snapshotId : undefined,
+  );
 
-  const loading = counts.isPending || actions.isPending || reports.isPending || (type === 'profile' && owned.isPending);
-  const error = counts.error ?? actions.error ?? reports.error ?? (type === 'profile' ? owned.error : null);
-  if (loading) return <SectionLoader />;
-  if (error) {
+  if (overview.status === 'pending') return <SectionLoader />;
+  if (overview.status === 'error') {
     return (
       <>
         <PageHeader title="조치 작성" back={{ to: '/reports', label: '신고 목록' }} />
-        <QueryError
-          error={error}
-          onRetry={() => void (counts.refetch(), actions.refetch(), reports.refetch(), owned.refetch())}
-          notFoundMessage="조치할 대상을 찾을 수 없습니다."
-        />
+        <QueryError error={overview.error} onRetry={overview.retry} notFoundMessage="조치할 대상을 찾을 수 없습니다." />
       </>
     );
   }
-  const active = activeRestrictionOf(actions.data);
+  const { active, counts, reports, contentReports } = overview;
   const targetCard = (
     <TargetCard
       targetType={type}
@@ -102,11 +87,10 @@ function ActionLoader({
       title={<TargetTitle type={type} id={targetId} preview={navPreview} snapshot={latestSnapshot.data} />}
       note={navPreview === undefined && latestSnapshot.data ? '가장 최근 신고 당시 내용 기준' : undefined}
       restricted={!!active}
-      counts={counts.data}
+      counts={counts}
       preview={navPreview}
     />
   );
-  const contentReports = (owned.data ?? []).filter((r) => r.targetType !== 'profile');
   return (
     // 다른 관리자가 먼저 처리해 active가 바뀌어도 폼을 새로 만들지 않는다. 충돌 안내와 입력한 근거를 남긴 채
     // 제한/해제 모드만 최신 상태를 따른다.
@@ -115,7 +99,7 @@ function ActionLoader({
       navPreview={navPreview}
       targetCard={targetCard}
       active={active}
-      targetReports={reports.data!}
+      targetReports={reports}
       contentReports={contentReports}
       initialReportIds={initialReportIds}
     />
