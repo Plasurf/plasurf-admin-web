@@ -15,7 +15,7 @@ import { ReportDetailPage } from '../features/moderation/ReportDetailPage';
 import { ReportTargetPage } from '../features/moderation/ReportTargetPage';
 import { ReportsPage } from '../features/moderation/ReportsPage';
 import { AppLayout } from './AppLayout';
-import { HomePage } from './pages/HomePage';
+import { HomePage } from '../features/home/HomePage';
 import { NotFoundPage } from './pages/StatusPages';
 import { RequirePermission } from './RequirePermission';
 

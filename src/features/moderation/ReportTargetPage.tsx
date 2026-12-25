@@ -19,7 +19,7 @@ import {
   targetPath,
 } from './parts';
 import { latestRetention } from '../../domain/retention';
-import { activeRestrictionOf, useReportCounts, useReports, useSnapshots, useTargetActions } from './queries';
+import { useSnapshots, useTargetOverview } from './queries';
 import { TargetTitle, previewState, useNavPreview } from './targetTitle';
 import { RetentionLabel } from './Retention';
 
@@ -47,34 +47,28 @@ export function ReportTargetPage() {
 function TargetDetail({ type, id }: { type: ReportTargetType; id: string }) {
   const { admin } = useCurrentSession();
   const navPreview = useNavPreview();
-  const counts = useReportCounts(type, id);
-  const reports = useReports({ targetType: type, targetId: id });
-  // 프로필 조치에는 그 프로필이 작성한 콘텐츠의 신고도 근거로 연결할 수 있다.
-  const ownedReports = useReports({ ownerProfileId: id }, type === 'profile');
-  const actions = useTargetActions(type, id);
-  const snapshotIds = [...new Set((reports.data ?? []).map((r) => r.snapshotId))];
+  const overview = useTargetOverview(type, id);
+  const reportList = overview.status === 'ready' ? overview.reports : [];
+  const snapshotIds = [...new Set(reportList.map((r) => r.snapshotId))];
   const snapshots = useSnapshots(snapshotIds);
   const canAct = hasPermission(admin.roleCodes, 'moderation:write');
-  const restricted = !!activeRestrictionOf(actions.data);
-  const contentReports = (ownedReports.data ?? []).filter((r) => r.targetType !== 'profile');
   // 목록에서 넘겨받은 미리보기가 없으면 가장 최근 신고의 증빙(신고 당시 내용)으로 제목을 만든다.
-  const latestSnapshot = snapshots.find((q) => q.data?.id === reports.data?.[0]?.snapshotId)?.data;
+  const latestSnapshot = snapshots.find((q) => q.data?.id === reportList[0]?.snapshotId)?.data;
 
   const back = { to: '/reports', label: '신고 목록' };
   // 조치 이력도 대상이 있는지 판단하는 데 쓰므로, 실패하면 "찾을 수 없음" 대신 오류를 보여준다.
-  if (counts.isError || reports.isError || actions.isError) {
+  if (overview.status === 'error') {
     return (
       <>
         <PageHeader title="신고 대상" back={back} />
-        <QueryError
-          error={counts.error ?? reports.error ?? actions.error}
-          onRetry={() => void (counts.refetch(), reports.refetch(), actions.refetch())}
-        />
+        <QueryError error={overview.error} onRetry={overview.retry} />
       </>
     );
   }
-  if (counts.isPending || reports.isPending || actions.isPending) return <SectionLoader />;
-  if (counts.data.reportCount === 0 && (actions.data ?? []).length === 0) {
+  if (overview.status === 'pending') return <SectionLoader />;
+  const { counts, reports, contentReports, actions } = overview;
+  const restricted = !!overview.active;
+  if (counts.reportCount === 0 && actions.length === 0) {
     return (
       <>
         <PageHeader title="신고 대상" back={back} />
@@ -117,32 +111,26 @@ function TargetDetail({ type, id }: { type: ReportTargetType; id: string }) {
       <Stack gap="lg">
         <Section title="요약">
           <SimpleGrid cols={{ base: 2, sm: 4 }}>
-            <Field label="신고">{counts.data.reportCount}건</Field>
-            <Field label="고유 신고 계정">{counts.data.uniqueReporterAccountCount}</Field>
-            <Field label="최근 신고">{reports.data[0] ? formatDateTime(reports.data[0].createdAt) : '-'}</Field>
+            <Field label="신고">{counts.reportCount}건</Field>
+            <Field label="고유 신고 계정">{counts.uniqueReporterAccountCount}</Field>
+            <Field label="최근 신고">{reports[0] ? formatDateTime(reports[0].createdAt) : '-'}</Field>
             <Field label="노출 제한">{restricted ? '적용 중' : '없음'}</Field>
           </SimpleGrid>
         </Section>
 
-        <Section title={`연결된 신고 (${reports.data.length})`} description="누르면 신고 내용을 봅니다.">
+        <Section title={`연결된 신고 (${reports.length})`} description="누르면 신고 내용을 봅니다.">
           <ReportTable
-            reports={reports.data}
+            reports={reports}
             snapshotVersion={(snapshotId) => snapshots.find((s) => s.data?.id === snapshotId)?.data?.version}
           />
         </Section>
 
         {type === 'profile' && (
           <Section
-            title={
-              ownedReports.data
-                ? `이 프로필이 작성한 콘텐츠의 신고 (${contentReports.length})`
-                : '이 프로필이 작성한 콘텐츠의 신고'
-            }
+            title={`이 프로필이 작성한 콘텐츠의 신고 (${contentReports.length})`}
             description="프로필 조치의 근거로 함께 연결할 수 있습니다."
           >
-            {ownedReports.isPending ? (
-              <SectionLoader />
-            ) : contentReports.length === 0 ? (
+            {contentReports.length === 0 ? (
               <Text size="sm" c="dimmed">
                 없음
               </Text>
@@ -184,7 +172,7 @@ function TargetDetail({ type, id }: { type: ReportTargetType; id: string }) {
                       {/* 증빙은 이 버전을 신고한 보존 신고 중 가장 늦은 기한까지 남는다. */}
                       <RetentionLabel
                         retainUntil={latestRetention(
-                          (reports.data ?? []).filter((r) => r.snapshotId === snapshot.id).map((r) => r.retainUntil),
+                          reports.filter((r) => r.snapshotId === snapshot.id).map((r) => r.retainUntil),
                         )}
                         compact
                       />
@@ -196,7 +184,7 @@ function TargetDetail({ type, id }: { type: ReportTargetType; id: string }) {
         </Section>
 
         <Section title="조치 이력">
-          <ActionHistory actions={actions.data} />
+          <ActionHistory actions={actions} />
         </Section>
       </Stack>
     </Box>
