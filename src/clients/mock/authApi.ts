@@ -135,6 +135,11 @@ export function issueToken(
  * 새 시도가 시작되며 폐기된 시도는 늦게 결과가 와도 활성화하지 않는다.
  * 반환값: 바꾼 것이 있는지
  */
+/** 결과를 확정할 시각이 지난 초대 발송 시도가 있는지(상태를 바꾸지 않는다) */
+export function hasDueInvitations(state: MockState, now: number): boolean {
+  return state.tokens.some((t) => t.delivery && !t.delivery.settled && Date.parse(t.delivery.resolveAt) <= now);
+}
+
 export function settleInvitations(draft: MockState, now: number): boolean {
   const iso = (ms: number) => new Date(ms).toISOString();
   const due = draft.tokens
@@ -441,6 +446,9 @@ export function createAuthApi(store: MockStore) {
       store.update((draft) => {
         // 성공하면 이메일 집계만 초기화하고 접속 출처 집계는 유지한다.
         delete draft.throttles[accountKey];
+        // 이 브라우저의 이전 세션(다른 계정 포함)은 새 로그인으로 대체되므로 폐기한다.
+        const previous = draft.sessions.find((s) => s.id === draft.currentSessionId && !s.revokedAt);
+        if (previous) previous.revokedAt = iso();
         draft.sessions.push(session);
         draft.currentSessionId = session.id;
       });
@@ -562,7 +570,7 @@ export function createAuthApi(store: MockStore) {
         applyRoleChange(draft, now(), adminId, enabled ? [...others, role] : others, null);
       });
     },
-    /** 관리자 관리 화면이 생기기 전까지 OWNER 이름으로 초대 링크를 재발급한다. */
+    /** OWNER 이름으로 초대 링크를 재발급한다. 메일함·링크 시나리오를 빠르게 만들 때 쓴다. */
     reissueInvitation(adminId: string) {
       store.update((draft) => {
         const owner = draft.admins.find((a) => a.roleCodes.includes('OWNER'));

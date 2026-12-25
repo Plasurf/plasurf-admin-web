@@ -256,8 +256,11 @@ export type MockStore = ReturnType<typeof createMockStore>;
 export function createMockStore(
   seed: (store: { now: () => number }) => MockState,
   options: MockStoreOptions = {},
-  /** 요청마다 먼저 반영할 시간 경과 결과(예: 초대 메일 접수 확인). 바꿀 게 있으면 true */
-  settle?: (state: MockState, now: number) => boolean,
+  /**
+   * 요청마다 먼저 반영할 시간 경과 결과(예: 초대 메일 접수 확인).
+   * due는 현재 상태를 바꾸지 않고 반영할 게 있는지만 보고, apply는 update의 draft에서만 바꾼다.
+   */
+  settle?: { due: (state: MockState, now: number) => boolean; apply: (draft: MockState, now: number) => void },
 ) {
   const { storage = null, latencyMs = 0, now = Date.now } = options;
   let state: MockState = load() ?? seed({ now });
@@ -319,7 +322,7 @@ export function createMockStore(
     async respond() {
       if (latencyMs > 0) await new Promise((resolve) => setTimeout(resolve, latencyMs));
       // 서버 밖에서 일어난 일(발송 결과 수신 등)은 장애와 무관하게 먼저 반영한다.
-      if (settle?.(state, now())) update((draft) => void settle(draft, now()));
+      if (settle?.due(state, now())) update((draft) => settle.apply(draft, now()));
       if (state.failureMode === 'unavailable') {
         throw new ApiError(503, 'SERVICE_UNAVAILABLE', '일시적인 문제가 발생했습니다.');
       }

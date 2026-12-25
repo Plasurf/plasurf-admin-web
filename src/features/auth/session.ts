@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useClients } from '../../clients/ClientProvider';
 import { isApiError } from '../../clients/errors';
 import type { AdminSession } from '../../domain/admin';
-import { markSessionEnded } from './sessionEnd';
+import { sessionLost } from './sessionActions';
 
 export const sessionQueryKey = ['admin', 'session'] as const;
 
@@ -21,7 +21,7 @@ export function useSession() {
         return await auth.getMe();
       } catch (error) {
         if (isApiError(error) && error.status === 401) {
-          if (queryClient.getQueryData(sessionQueryKey)) markSessionEnded('expired');
+          sessionLost(queryClient);
           return null;
         }
         throw error;

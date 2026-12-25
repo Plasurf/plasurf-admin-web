@@ -13,7 +13,7 @@ import { AuthLayout } from './AuthLayout';
 import { AuthNotice, genericErrorMessage } from './AuthNotice';
 import { NewPasswordFields, applyPasswordFieldErrors, newPasswordSchema, type NewPasswordValues } from './newPassword';
 import { hasLinkToken, readLinkToken, stripLinkToken } from './linkToken';
-import { sessionQueryKey } from './session';
+import { endSession } from './sessionActions';
 import type { LoginNoticeReason } from './LoginPage';
 
 /**
@@ -105,8 +105,8 @@ function TokenPasswordForm({
     mutationFn: (values: NewPasswordValues) => submit({ token, password: values.password }),
     meta: { skipSessionExpiry: true },
     onSuccess: () => {
-      // 재설정은 기존 세션을 폐기하므로 캐시된 세션을 버리고 로그인 화면에서 다시 확인한다.
-      queryClient.removeQueries({ queryKey: sessionQueryKey });
+      // 재설정은 기존 세션을 폐기하므로 이 탭의 세션도 끝낸다(안내는 로그인 화면의 reason으로 한다).
+      endSession(queryClient, 'logout');
       navigate(`/login?reason=${doneReason}`, { replace: true });
     },
     onError: (error) => {

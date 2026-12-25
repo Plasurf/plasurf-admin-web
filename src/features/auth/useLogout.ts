@@ -1,20 +1,14 @@
-import { hashKey, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { notifications } from '@mantine/notifications';
 import { useClients } from '../../clients/ClientProvider';
 import { isApiError } from '../../clients/errors';
-import { sessionQueryKey } from './session';
-import { markSessionEnded } from './sessionEnd';
+import { endSession } from './sessionActions';
 
 export function useLogout() {
   const { auth } = useClients();
   const queryClient = useQueryClient();
 
-  const endLocally = () => {
-    markSessionEnded('logout');
-    // 세션 외의 캐시는 다른 관리자에게 남지 않도록 지운다.
-    queryClient.removeQueries({ predicate: (query) => query.queryHash !== hashKey(sessionQueryKey) });
-    queryClient.setQueryData(sessionQueryKey, null);
-  };
+  const endLocally = () => endSession(queryClient, 'logout');
 
   return useMutation({
     mutationFn: () => auth.logout(),
