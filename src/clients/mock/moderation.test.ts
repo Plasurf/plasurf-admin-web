@@ -268,6 +268,44 @@ describe('mock 조치 작성 오류', () => {
   });
 });
 
+describe('mock 신고 증빙 사진', () => {
+  /** 사진 2장이 있는 증빙 */
+  const withPhotos = (backend: Awaited<ReturnType<typeof signedIn>>) =>
+    backend.getState().snapshots.find((s) => s.photos.length === 2)!;
+
+  it('증빙 조회는 표시 순서대로 문서 형식의 accessPath를 준다', async () => {
+    const backend = await signedIn();
+    const stored = withPhotos(backend);
+    const snapshot = await backend.moderation.getSnapshot(stored.id);
+    expect(snapshot.photos).toEqual(
+      stored.photos.map((p) => ({ id: p.id, accessPath: `/report-snapshots/${stored.id}/photos/${p.id}` })),
+    );
+  });
+
+  it('사진 열람은 이미지 주소를 주고, 그 증빙에 없는 사진이나 기한이 지난 증빙은 404', async () => {
+    let now = Date.now();
+    const backend = createMockBackend({ now: () => now });
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    const stored = withPhotos(backend);
+    const other = backend.getState().snapshots.find((s) => s.id !== stored.id && s.photos.length > 0)!;
+    expect(await backend.moderation.getSnapshotPhoto(stored.id, stored.photos[0]!.id)).toEqual({
+      location: stored.photos[0]!.url,
+    });
+    expect((await failure(backend.moderation.getSnapshotPhoto(stored.id, other.photos[0]!.id))).status).toBe(404);
+
+    const { items } = await backend.moderation.listReports({
+      targetType: stored.targetType,
+      targetId: stored.targetId,
+      limit: 100,
+    });
+    const retainUntil = items.filter((r) => r.snapshotId === stored.id).map((r) => r.retainUntil);
+    expect(retainUntil.length).toBeGreaterThan(0);
+    now = Math.max(...retainUntil.map((t) => Date.parse(t!))) + 1;
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    expect((await failure(backend.moderation.getSnapshotPhoto(stored.id, stored.photos[0]!.id))).status).toBe(404);
+  });
+});
+
 describe('mock 보관 기한이 지난 기록', () => {
   const DAY = 24 * 60 * 60 * 1000;
 

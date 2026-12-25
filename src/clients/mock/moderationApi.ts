@@ -24,6 +24,21 @@ import { paginate } from './paginate';
 import type { MockModerationAction, MockReport, MockReportSnapshot, MockState, MockStore } from './store';
 
 const notFound = (what: string) => new ApiError(404, 'NOT_FOUND', `${what}을(를) 찾을 수 없습니다.`);
+
+/** 증빙 조회 응답. 사진은 관리 API 기준 상대 경로(accessPath)로 준다. */
+export type ReportSnapshotResponse = Omit<ReportSnapshot, 'photos'> & { photos: { id: string; accessPath: string }[] };
+
+export const snapshotPhotoPath = (snapshotId: string, photoId: string) =>
+  `/report-snapshots/${snapshotId}/photos/${photoId}`;
+
+/** 참조하는 신고 중 보관 중인 신고가 하나 이상 있는 증빙만 열 수 있다. 아니면 404. */
+function viewableSnapshot(state: MockState, snapshotId: string, now: number): MockReportSnapshot {
+  const snapshot = state.snapshots.find((s) => s.id === snapshotId);
+  if (!snapshot || !retainedReports(state, now).some((r) => r.snapshotId === snapshotId)) {
+    throw notFound('증빙');
+  }
+  return snapshot;
+}
 /** 요청 형식 오류. fieldErrors는 생략한다. */
 const validationFailed = () => new ApiError(400, 'VALIDATION_FAILED', '요청 값을 확인해 주세요.');
 const ACTION_TYPES: readonly string[] = ['restrictVisibility', 'releaseVisibility'];
@@ -228,15 +243,10 @@ export function createModerationApi(store: MockStore) {
       };
     },
 
-    async getSnapshot(snapshotId: string): Promise<ReportSnapshot> {
+    async getSnapshot(snapshotId: string): Promise<ReportSnapshotResponse> {
       await store.respond();
       requirePermission(store, 'reports:read');
-      const state = store.getState();
-      const snapshot = state.snapshots.find((s) => s.id === snapshotId);
-      // 참조하는 신고 중 보관 중인 신고가 하나 이상 있을 때만 제공한다.
-      if (!snapshot || !retainedReports(state, now()).some((r) => r.snapshotId === snapshotId)) {
-        throw notFound('증빙');
-      }
+      const snapshot = viewableSnapshot(store.getState(), snapshotId, now());
       return {
         id: snapshot.id,
         targetType: snapshot.targetType,
@@ -244,9 +254,21 @@ export function createModerationApi(store: MockStore) {
         version: String(snapshot.version),
         capturedAt: snapshot.capturedAt,
         content: snapshot.content as SnapshotContent,
-        // 실제 API의 accessPath는 /report-snapshots/{id}/photos/{photoId}(302 → 서명 URL). mock은 바로 이미지 URL을 준다.
-        photos: snapshot.photos.map((p) => ({ id: p.id, accessPath: p.url })),
+        photos: snapshot.photos.map((p) => ({ id: p.id, accessPath: snapshotPhotoPath(snapshot.id, p.id) })),
       };
+    },
+
+    /**
+     * GET /report-snapshots/{snapshotId}/photos/{photoId}
+     * 실제 API는 302와 Location(최대 2분 서명 URL)을 준다. mock은 Location에 담길 이미지 주소를 돌려준다.
+     * 증빙 조회와 같은 보관 조건을 적용하고, 그 증빙에 없는 사진이면 404다.
+     */
+    async getSnapshotPhoto(snapshotId: string, photoId: string): Promise<{ location: string }> {
+      await store.respond();
+      requirePermission(store, 'reports:read');
+      const photo = viewableSnapshot(store.getState(), snapshotId, now()).photos.find((p) => p.id === photoId);
+      if (!photo) throw notFound('증빙 사진');
+      return { location: photo.url };
     },
 
     async listActions(params: PageParams & { targetType?: ReportTargetType; targetId?: string; activeOnly?: boolean }) {
