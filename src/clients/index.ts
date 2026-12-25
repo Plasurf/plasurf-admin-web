@@ -1,4 +1,4 @@
-import { downscaleToJpegDataUrl } from './mock/imageProcessing';
+import { processMockImage } from './mock/imageProcessing';
 import { createMockBackend, type MockBackend } from './mock/mockBackend';
 import { createMockClients } from './mock/mockClients';
 import type { AdminClients } from './ports';
@@ -22,7 +22,7 @@ export const mockBackend: MockBackend | null =
     ? createMockBackend({
         storage: safeLocalStorage(),
         latencyMs: 350,
-        processImage: (file) => downscaleToJpegDataUrl(file),
+        processImage: (file) => processMockImage(file),
         processingDelayMs: 900,
       })
     : null;

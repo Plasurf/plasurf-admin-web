@@ -19,7 +19,7 @@ import { notifications } from '@mantine/notifications';
 import { IconChevronLeft, IconChevronRight, IconTrash, IconUpload, IconX } from '@tabler/icons-react';
 import { useClients } from '../../clients/ClientProvider';
 import { isApiError } from '../../clients/errors';
-import { IMAGE_ACCEPT, IMAGE_PROBLEM_MESSAGES, checkImageFile } from '../../domain/image';
+import { IMAGE_ACCEPT, IMAGE_PROBLEM_MESSAGES, checkImageFile, isHeicFile } from '../../domain/image';
 import { PLACE_PHOTO_MAX } from '../../domain/place';
 import { formPhotoKey, type FormPhoto } from './placeForm';
 
@@ -129,7 +129,7 @@ export function PlacePhotosField({
     }
     for (const file of files.slice(0, Math.max(remaining, 0))) {
       const key = crypto.randomUUID();
-      const problem = checkImageFile(file);
+      const problem = isHeicFile(file) ? 'HEIC' : checkImageFile(file);
       if (problem) {
         setPending((list) => [
           ...list,
@@ -351,8 +351,8 @@ export function PlacePhotosField({
         }}
       />
       <Text size="xs" c="dimmed">
-        JPEG·PNG·WebP·HEIC, 한 장당 20MB 이하. 첫 번째 사진이 대표 사진입니다. 끌어다 놓거나 화살표로 순서를 바꿉니다.
-        출처는 새로 올린 사진에만 입력할 수 있습니다(선택).
+        JPEG·PNG·WebP, 한 장당 20MiB·5,000만 픽셀 이하(HEIC는 기기에서 변환 후 올려 주세요). 첫 번째 사진이 대표
+        사진입니다. 끌어다 놓거나 화살표로 순서를 바꿉니다. 출처는 새로 올린 사진에만 입력할 수 있습니다(선택).
       </Text>
       {error && (
         <Text size="xs" c="red">

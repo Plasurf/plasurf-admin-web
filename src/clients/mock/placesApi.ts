@@ -1,4 +1,5 @@
 import { checkImageFile } from '../../domain/image';
+import { ImageRejectedError } from './imageProcessing';
 import {
   PLACE_PHOTO_MAX,
   type AdminPlace,
@@ -405,8 +406,9 @@ export function createPlacesApi(store: MockStore, processImage: ImageProcessor, 
         try {
           if (store.getState().photoProcessingFailure) throw new Error('장애 주입');
           url = await processImage(file);
-        } catch {
-          errorCode = 'PROCESSING_FAILED';
+        } catch (error) {
+          // 애니메이션·픽셀 상한 초과는 서버 판정 코드, 그 밖의 해독·변환 실패는 PROCESSING_FAILED
+          errorCode = error instanceof ImageRejectedError ? error.code : 'PROCESSING_FAILED';
         }
         store.update((draft) => {
           const upload = draft.photoUploads.find((u) => u.id === uploadId);
