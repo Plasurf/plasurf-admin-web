@@ -4,7 +4,7 @@ import type { MockCategoryRecord, MockLabelRecord, MockPlaceRecord } from './sto
 
 /**
  * 초기 카테고리 11개와 분류 기준은 정책(policies/product-policy.md#공용-장소-정보)을 따른다.
- * 아이콘 선택지는 아직 6개뿐이라 카테고리별 아이콘이 정해질 때까지 기존 아이콘을 나눠 쓴다(임시).
+ * 아이콘은 정책 표의 기본 아이콘이다.
  * 성수동 장소 1~14는 회원 웹(plasurf-web) mock 카탈로그와 맞춘다. 모두 가상의 장소다.
  * 15~18은 관리 화면의 경계 사례를 위해 추가했다.
  */
@@ -12,14 +12,14 @@ export const SEED_CATEGORIES: MockCategoryRecord[] = [
   category('restaurant', '음식점', 'utensils', 10, '식사나 조리 음식 판매가 중심인 곳'),
   category('cafe', '카페·디저트', 'coffee', 20, '음료 또는 빵·떡·아이스크림 등 디저트 판매가 중심인 곳'),
   category('bar', '술집', 'wine', 30, '주류를 즐기는 것이 중심인 곳'),
-  category('shopping', '쇼핑', 'book', 40, '의류·식료품·책·생활용품 등 상품을 둘러보거나 구매하는 곳'),
-  category('services', '생활편의', 'palette', 50, '미용·세탁·수리·사진 촬영 등 생활 서비스를 받는 곳'),
+  category('shopping', '쇼핑', 'shopping-bag', 40, '의류·식료품·책·생활용품 등 상품을 둘러보거나 구매하는 곳'),
+  category('services', '생활편의', 'scissors', 50, '미용·세탁·수리·사진 촬영 등 생활 서비스를 받는 곳'),
   category('culture', '문화·여가', 'palette', 60, '전시·공연을 보거나 노래·게임 등 여가 활동을 즐기는 곳'),
-  category('sports', '스포츠', 'trees', 70, '운동을 하거나 스포츠를 배우는 곳'),
-  category('travel', '여행·숙박', 'trees', 80, '숙박·캠핑 시설이나 여행 서비스를 이용하는 곳'),
-  category('health', '의료·건강', 'palette', 90, '진료를 받거나 의약품·의료기기를 구하는 곳. 동물병원 포함'),
-  category('education', '교육', 'book', 100, '수업을 듣거나 자습 공간을 이용하는 곳'),
-  category('other', '기타', 'palette', 110, '장소의 주된 용도를 확인한 뒤 별도로 분류하는 곳'),
+  category('sports', '스포츠', 'dumbbell', 70, '운동을 하거나 스포츠를 배우는 곳'),
+  category('travel', '여행·숙박', 'plane', 80, '숙박·캠핑 시설이나 여행 서비스를 이용하는 곳'),
+  category('health', '의료·건강', 'stethoscope', 90, '진료를 받거나 의약품·의료기기를 구하는 곳. 동물병원 포함'),
+  category('education', '교육', 'graduation-cap', 100, '수업을 듣거나 자습 공간을 이용하는 곳'),
+  category('other', '기타', 'map-pin', 110, '장소의 주된 용도를 확인한 뒤 별도로 분류하는 곳'),
 ];
 
 export const SEED_LABELS: MockLabelRecord[] = [

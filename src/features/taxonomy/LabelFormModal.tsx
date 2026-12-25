@@ -6,18 +6,16 @@ import { Alert, Button, Group, Modal, Select, Stack, Switch, TextInput } from '@
 import { IconAlertCircle } from '@tabler/icons-react';
 import { isApiError } from '../../clients/errors';
 import { applyServerFieldErrors } from '../../components/formErrors';
-import { hasUnstorableChar, INVALID_CHARACTER_MESSAGE, normalizeText } from '../../domain/text';
+import { normalizeText } from '../../domain/text';
 import { LABEL_TYPE_LABELS, LABEL_TYPES, TAXONOMY_CODE_PATTERN, type AdminLabel } from '../../domain/taxonomy';
 import { DescriptionField, descriptionSchema, toDescription } from './DescriptionField';
 import { taxonomyErrorMessage } from './messages';
+import { nameSchema } from './nameSchema';
 import { useSaveLabel } from './queries';
 
 const schema = z.object({
   code: z.string().regex(TAXONOMY_CODE_PATTERN, taxonomyErrorMessage('code', 'INVALID_FORMAT')),
-  name: z
-    .string()
-    .refine((v) => !hasUnstorableChar(v), INVALID_CHARACTER_MESSAGE)
-    .refine((v) => normalizeText(v) !== '', '이름을 입력해 주세요.'),
+  name: nameSchema,
   type: z.enum(LABEL_TYPES, '타입을 골라 주세요.'),
   description: descriptionSchema,
   active: z.boolean(),

@@ -67,5 +67,23 @@ export const TAXONOMY_DESCRIPTION_MAX_LENGTH = 500;
 /** 코드는 등록 후 바꾸지 않는다(수정 경로에 쓰인다). 형식은 2~32자 (확정) */
 export const TAXONOMY_CODE_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
 
-/** 카테고리 아이콘 코드 초기 선택지. 회원 웹·관리자 웹이 같은 목록을 지원한다. */
-export const CATEGORY_ICON_CODES = ['coffee', 'utensils', 'wine', 'book', 'palette', 'trees'] as const;
+/** 분류 이름 최대 길이. 앞뒤 공백 제거·NFC 정규화 후 코드 포인트로 센다 (확정) */
+export const TAXONOMY_NAME_MAX_LENGTH = 50;
+
+/** 카테고리 아이콘 코드 선택지 13종. 회원 웹·관리자 웹이 같은 목록을 지원한다 (확정) */
+export const CATEGORY_ICON_CODES = [
+  'coffee',
+  'utensils',
+  'wine',
+  'book',
+  'palette',
+  'trees',
+  'shopping-bag',
+  'scissors',
+  'dumbbell',
+  'plane',
+  'stethoscope',
+  'graduation-cap',
+  'map-pin',
+] as const;
+export type CategoryIconCode = (typeof CATEGORY_ICON_CODES)[number];
