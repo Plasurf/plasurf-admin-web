@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlaceWrite } from '../../domain/place';
 import { ApiError } from '../errors';
+import { ImageRejectedError } from './imageProcessing';
 import { MOCK_PASSWORD, createMockBackend } from './mockBackend';
 
 const failure = (promise: Promise<unknown>) =>
@@ -381,21 +382,25 @@ describe('mock 장소 사진 업로드', () => {
       backend.places.createPhotoUpload({ contentType: 'image/jpeg', sizeBytes: 20 * 1024 * 1024 + 1 }),
     );
     expect(large.fieldErrors).toEqual([{ field: 'sizeBytes', code: 'TOO_LARGE' }]);
+    const heic = await failure(backend.places.createPhotoUpload({ contentType: 'image/heic', sizeBytes: 10 }));
+    expect(heic.fieldErrors).toEqual([{ field: 'contentType', code: 'UNSUPPORTED_TYPE' }]);
+    const limit = await backend.places.createPhotoUpload({ contentType: 'image/webp', sizeBytes: 20 * 1024 * 1024 });
+    expect(limit.status).toBe('pending');
   });
 
   it('발급 직후 pending, 처리 후 ready와 미리보기 URL', async () => {
     const backend = await signedIn();
-    const created = await backend.places.createPhotoUpload({ contentType: 'image/heic', sizeBytes: 10 });
+    const created = await backend.places.createPhotoUpload({ contentType: 'image/jpeg', sizeBytes: 10 });
     expect(created.status).toBe('pending');
     expect(created.upload.method).toBe('PUT');
     expect((await backend.places.getPhotoUpload(created.uploadId)).status).toBe('pending');
-    const { processed } = await backend.places.transferPhotoUpload(created.uploadId, image('a.heic', ''));
+    const { processed } = await backend.places.transferPhotoUpload(created.uploadId, image('a.jpg'));
     await processed;
     expect(await backend.places.getPhotoUpload(created.uploadId)).toEqual({
       uploadId: created.uploadId,
       status: 'ready',
       errorCode: null,
-      previewUrl: 'data:a.heic',
+      previewUrl: 'data:a.jpg',
     });
   });
 
@@ -410,6 +415,20 @@ describe('mock 장소 사진 업로드', () => {
       status: 'failed',
       errorCode: 'PROCESSING_FAILED',
     });
+  });
+
+  it('업로드 뒤 서버 판정으로 거절되면 그 코드가 errorCode다(애니메이션·픽셀 상한)', async () => {
+    for (const code of ['UNSUPPORTED_TYPE', 'TOO_LARGE'] as const) {
+      const backend = createMockBackend({
+        processImage: () => Promise.reject(new ImageRejectedError(code)),
+      });
+      await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+      const { uploadId } = await backend.places.createPhotoUpload({ contentType: 'image/png', sizeBytes: 10 });
+      await (
+        await backend.places.transferPhotoUpload(uploadId, image('b.png'))
+      ).processed;
+      expect(await backend.places.getPhotoUpload(uploadId)).toMatchObject({ status: 'failed', errorCode: code });
+    }
   });
 
   it('다른 관리자의 업로드는 404', async () => {

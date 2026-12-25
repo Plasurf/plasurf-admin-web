@@ -25,6 +25,23 @@ test('사진: 업로드 → 처리 완료 → 출처 입력 → 저장 후 유�
   await expect(page.getByText('대표', { exact: true })).toBeVisible();
 });
 
+test('사진: HEIC는 변환 안내, 애니메이션 PNG는 업로드 뒤 거절', async ({ page }) => {
+  await login(page, '/places/10000000-0000-4000-8000-000000000002'); // 파운드 서울
+  // IHDR 바로 뒤에 acTL 청크를 넣은 애니메이션 PNG
+  const acTL = Buffer.concat([Buffer.from([0, 0, 0, 8]), Buffer.from('acTL'), Buffer.alloc(8), Buffer.alloc(4)]);
+  const animated = Buffer.concat([TINY_PNG.subarray(0, 33), acTL, TINY_PNG.subarray(33)]);
+  await page.locator('input[type=file]').setInputFiles([
+    { name: 'photo.heic', mimeType: 'image/heic', buffer: Buffer.from('heic') },
+    { name: 'moving.png', mimeType: 'image/png', buffer: animated },
+  ]);
+  await expect(page.getByText('HEIC 사진은 기기에서 JPEG·PNG·WebP로 변환한 뒤 올려 주세요.')).toBeVisible();
+  await expect(page.getByText('moving.png')).toBeVisible();
+  await expect(page.getByText('GIF·애니메이션 이미지는 제외합니다', { exact: false })).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(page.getByText('사진 (0/5)')).toBeVisible();
+});
+
 test('대표 카테고리 필터로 장소를 거른다', async ({ page }) => {
   await login(page, '/places?category=culture');
   await expect(page.getByRole('row').filter({ hasText: '서울숲' }).first()).toBeVisible();
