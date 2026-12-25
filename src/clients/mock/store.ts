@@ -242,7 +242,7 @@ export interface MockState {
 }
 
 // v9: 초기 카테고리 11개와 분류 설명·레이블 타입. 이전 상태는 버리고 새 seed로 시작한다.
-const STORAGE_KEY = 'plasurf-admin-mock-v9';
+const STORAGE_KEY = 'plasurf-admin-mock-v10';
 
 export interface MockStoreOptions {
   /** 상태 보존용. 없으면 메모리에만 둔다. */

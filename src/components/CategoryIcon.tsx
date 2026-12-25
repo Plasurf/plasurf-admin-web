@@ -1,4 +1,19 @@
-import { BookOpen, Coffee, MapPin, Palette, Trees, Utensils, Wine } from 'lucide-react';
+import {
+  BookOpen,
+  Coffee,
+  Dumbbell,
+  GraduationCap,
+  MapPin,
+  Palette,
+  Plane,
+  Scissors,
+  ShoppingBag,
+  Stethoscope,
+  Trees,
+  Utensils,
+  Wine,
+} from 'lucide-react';
+import type { CategoryIconCode } from '../domain/taxonomy';
 
 /**
  * 카테고리 아이콘. 회원 웹(plasurf-web)의 TypeIcon과 같은 라이브러리(Lucide)·아이콘·선 굵기를 써서
@@ -11,7 +26,14 @@ const ICONS = {
   book: BookOpen,
   palette: Palette,
   trees: Trees,
-} as const;
+  'shopping-bag': ShoppingBag,
+  scissors: Scissors,
+  dumbbell: Dumbbell,
+  plane: Plane,
+  stethoscope: Stethoscope,
+  'graduation-cap': GraduationCap,
+  'map-pin': MapPin,
+} satisfies Record<CategoryIconCode, unknown>;
 
 export const CATEGORY_ICON_LABELS: Record<keyof typeof ICONS, string> = {
   coffee: '커피',
@@ -20,6 +42,13 @@ export const CATEGORY_ICON_LABELS: Record<keyof typeof ICONS, string> = {
   book: '책',
   palette: '팔레트',
   trees: '나무',
+  'shopping-bag': '쇼핑백',
+  scissors: '가위',
+  dumbbell: '덤벨',
+  plane: '비행기',
+  stethoscope: '청진기',
+  'graduation-cap': '학사모',
+  'map-pin': '위치 핀',
 };
 
 export function CategoryIcon({ iconCode, size = 16 }: { iconCode: string; size?: number }) {

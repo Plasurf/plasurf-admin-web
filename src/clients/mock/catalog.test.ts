@@ -195,12 +195,68 @@ describe('mock 분류', () => {
     ]);
   });
 
-  it('이름에 저장할 수 없는 문자가 있으면 거절한다', async () => {
+  it('이름: 저장할 수 없는 문자는 INVALID_FORMAT, 정규화 후 50자까지, 비면 REQUIRED', async () => {
     const backend = await signedIn();
-    const error = await failure(
+    const unstorable = await failure(
       backend.taxonomy.createLabel({ code: 'night', name: '심야\u0000', type: 'atmosphere' }),
     );
-    expect(error.fieldErrors).toContainEqual({ field: 'name', code: 'INVALID_CHARACTER' });
+    expect(unstorable.fieldErrors).toEqual([{ field: 'name', code: 'INVALID_FORMAT' }]);
+    const tooLong = await failure(
+      backend.taxonomy.createCategory({ code: 'dessert', name: 'ㄱ'.repeat(51), iconCode: 'coffee' }),
+    );
+    expect([tooLong.code, tooLong.fieldErrors]).toEqual(['TAXONOMY_INVALID', [{ field: 'name', code: 'TOO_LONG' }]]);
+    const blank = await failure(backend.taxonomy.updateLabel('parking', { name: '  ' }));
+    expect(blank.fieldErrors).toEqual([{ field: 'name', code: 'REQUIRED' }]);
+    // 앞뒤 공백은 길이에 넣지 않고, 내부 공백은 남긴다.
+    const created = await backend.taxonomy.createCategory({
+      code: 'dessert',
+      name: `  ${'ㄱ'.repeat(24)}  ${'ㄴ'.repeat(24)}  `,
+      iconCode: 'coffee',
+    });
+    expect(created.name).toBe(`${'ㄱ'.repeat(24)}  ${'ㄴ'.repeat(24)}`);
+  });
+
+  it('등록에서 이름 누락·비문자열, 불리언이 아닌 active는 VALIDATION_FAILED, active 생략은 활성', async () => {
+    const backend = await signedIn();
+    type LabelInput = Parameters<typeof backend.taxonomy.createLabel>[0];
+    const noName = await failure(
+      backend.taxonomy.createLabel({ code: 'night', type: 'atmosphere' } as unknown as LabelInput),
+    );
+    expect([noName.code, noName.fieldErrors]).toEqual(['VALIDATION_FAILED', []]);
+    const nullActive = await failure(
+      backend.taxonomy.updateLabel('parking', { active: null } as unknown as { active: boolean }),
+    );
+    expect(nullActive.code).toBe('VALIDATION_FAILED');
+    const created = await backend.taxonomy.createLabel({ code: 'night', name: '심야', type: 'atmosphere' });
+    expect(created.active).toBe(true);
+  });
+
+  it('레이블 목록은 code 오름차순이다', async () => {
+    const backend = await signedIn();
+    await backend.taxonomy.createLabel({ code: 'a_first', name: '하하', type: 'atmosphere' });
+    const codes = (await backend.taxonomy.listLabels()).items.map((l) => l.code);
+    expect(codes).toEqual([...codes].sort());
+    expect(codes[0]).toBe('a_first');
+  });
+
+  it('아이콘 13종을 받고, 초기 카테고리는 정책의 기본 아이콘을 쓴다', async () => {
+    const backend = await signedIn();
+    const created = await backend.taxonomy.createCategory({ code: 'pharmacy', name: '약국', iconCode: 'stethoscope' });
+    expect(created.iconCode).toBe('stethoscope');
+    const icons = Object.fromEntries((await backend.taxonomy.listCategories()).items.map((c) => [c.code, c.iconCode]));
+    expect(icons).toMatchObject({
+      restaurant: 'utensils',
+      cafe: 'coffee',
+      bar: 'wine',
+      shopping: 'shopping-bag',
+      services: 'scissors',
+      culture: 'palette',
+      sports: 'dumbbell',
+      travel: 'plane',
+      health: 'stethoscope',
+      education: 'graduation-cap',
+      other: 'map-pin',
+    });
   });
 
   it('설명은 선택 입력이고 정규화 후 500자까지, 비우면 null', async () => {

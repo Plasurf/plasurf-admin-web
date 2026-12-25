@@ -10,6 +10,7 @@ import {
   LABEL_TYPES,
   TAXONOMY_CODE_PATTERN,
   TAXONOMY_DESCRIPTION_MAX_LENGTH,
+  TAXONOMY_NAME_MAX_LENGTH,
   type AdminCategory,
   type AdminLabel,
   type CategoryCreate,
@@ -84,10 +85,19 @@ function checkLabelType(value: unknown, errors: ApiFieldError[], creating: boole
   }
 }
 
-function checkCommon(input: { name?: string }, errors: ApiFieldError[]) {
-  if (hasUnstorableChar(input.name)) errors.push({ field: 'name', code: INVALID_CHARACTER });
-  else if (input.name !== undefined && normalizeText(input.name) === '')
-    errors.push({ field: 'name', code: 'REQUIRED' });
+/**
+ * 분류 이름과 활성 여부 (design/api/admin.md#분류-이름과-활성-여부)
+ * 등록에서 name 누락·비문자열, 불리언이 아닌 active(null 포함)는 VALIDATION_FAILED.
+ * 저장할 수 없는 문자는 INVALID_FORMAT, 정규화 후 빈 이름은 REQUIRED, 50자 초과는 TOO_LONG.
+ */
+function checkNameAndActive(input: { name?: unknown; active?: unknown }, errors: ApiFieldError[], creating: boolean) {
+  if ((creating || input.name !== undefined) && typeof input.name !== 'string') throw validationFailed();
+  if (input.active !== undefined && typeof input.active !== 'boolean') throw validationFailed();
+  if (typeof input.name !== 'string') return;
+  const name = normalizeText(input.name);
+  if (hasUnstorableChar(input.name)) errors.push({ field: 'name', code: 'INVALID_FORMAT' });
+  else if (name === '') errors.push({ field: 'name', code: 'REQUIRED' });
+  else if (textLength(name) > TAXONOMY_NAME_MAX_LENGTH) errors.push({ field: 'name', code: 'TOO_LONG' });
 }
 
 /**
@@ -97,7 +107,7 @@ function checkCommon(input: { name?: string }, errors: ApiFieldError[]) {
 function checkCategory(input: CategoryUpdate, errors: ApiFieldError[], creating: boolean) {
   if ((creating || input.iconCode !== undefined) && typeof input.iconCode !== 'string') throw validationFailed();
   if (input.sortOrder !== undefined && !Number.isInteger(input.sortOrder)) throw validationFailed();
-  checkCommon(input, errors);
+  checkNameAndActive(input, errors, creating);
   if (input.iconCode !== undefined && !(CATEGORY_ICON_CODES as readonly string[]).includes(input.iconCode)) {
     errors.push({ field: 'iconCode', code: 'UNSUPPORTED_VALUE' });
   }
@@ -178,9 +188,8 @@ export function createTaxonomyApi(store: MockStore) {
       await store.respond();
       requirePermission(store, 'taxonomy:manage');
       const state = store.getState();
-      const sorted = [...state.labels].sort(
-        (a, b) => a.name.localeCompare(b.name, 'ko') || a.code.localeCompare(b.code),
-      );
+      // code 오름차순 (design/api/admin.md#레이블-목록-조회)
+      const sorted = [...state.labels].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
       return paginate(
         sorted.map((l) => toLabel(l, state)),
         params,
@@ -194,7 +203,7 @@ export function createTaxonomyApi(store: MockStore) {
       const errors: ApiFieldError[] = [];
       checkCode(input.code, errors);
       checkLabelType(input.type, errors, true);
-      checkCommon(input, errors);
+      checkNameAndActive(input, errors, true);
       const description = checkDescription(input.description, errors);
       if (errors.length) throw invalid(errors);
       if (store.getState().labels.some((l) => l.code === input.code)) throw duplicate();
@@ -218,7 +227,7 @@ export function createTaxonomyApi(store: MockStore) {
       if (!store.getState().labels.some((l) => l.code === code)) throw notFound();
       const errors: ApiFieldError[] = [];
       checkLabelType(input.type, errors, false);
-      checkCommon(input, errors);
+      checkNameAndActive(input, errors, false);
       const description = checkDescription(input.description, errors);
       if (errors.length) throw invalid(errors);
       store.update((draft) => {

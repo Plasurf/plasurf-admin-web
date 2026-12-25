@@ -8,10 +8,10 @@
 - **비밀번호 오류**: `400 PASSWORD_INVALID`와 `password` 필드 코드 `TOO_SHORT`·`TOO_LONG`·`BLOCKED`.
 - **분류 사용 수**: `AdminCategory.placeCount`·`primaryPlaceCount`, `AdminLabel.placeCount`. 폐업·휴업 장소도 센다.
 - **대상별 신고 수**: `GET /reports/summary` → `{ reportCount, uniqueReporterAccountCount }`. 신고 대상 화면의 수는 이 API로 읽는다.
-- **카테고리 아이콘**: `AdminCategory.iconCode`. 등록 시 필수, 수정은 바꿀 때만 보낸다. 선택지는 coffee·utensils·wine·book·palette·trees.
+- **카테고리 아이콘**: `AdminCategory.iconCode`. 등록 시 필수, 수정은 바꿀 때만 보낸다. 선택지는 13종(coffee·utensils·wine·book·palette·trees·shopping-bag·scissors·dumbbell·plane·stethoscope·graduation-cap·map-pin).
 - **분류 설명**: 카테고리·레이블의 `description`(선택, 문자열 또는 `null`). 앞뒤 공백 제거·NFC 정규화 후 최대 500자, 넘으면 `400 TAXONOMY_INVALID`의 `description` `TOO_LONG`. 비우면 `null`로 지우고, 등록에서 생략하면 비우고, 수정에서 생략하면 유지한다. 응답에는 항상 들어 있다(없으면 `null`). 목록에서는 이름 아래에 보여준다.
 - **레이블 타입**: `AdminLabel.type`은 `cuisine`(음식 계열)·`menu`(대표 메뉴)·`atmosphere`(분위기)·`amenity`(시설)·`visit_condition`(이용 조건). 등록 시 필수(생략은 `VALIDATION_FAILED`), 수정에서 생략하면 유지, 목록 밖 값은 `type`의 `UNSUPPORTED_VALUE`. 바꿔도 코드와 장소 연결은 그대로다.
-- **초기 카테고리**: 정책의 11개(`restaurant`·`cafe`·`bar`·`shopping`·`services`·`culture`·`sports`·`travel`·`health`·`education`·`other`)를 mock seed로 쓰고, 분류 기준을 설명에 넣었다.
+- **초기 카테고리**: 정책의 11개(`restaurant`·`cafe`·`bar`·`shopping`·`services`·`culture`·`sports`·`travel`·`health`·`education`·`other`)를 mock seed로 쓰고, 분류 기준을 설명에, 정책 표의 기본 아이콘을 `iconCode`에 넣었다.
 - **주소 정규화**: `roadAddress`·`lotAddress`는 NFC, 앞뒤 공백 제거, 내부의 연속 공백 문자를 공백 한 칸으로 줄인 값을 보낸다(mock도 같게 저장). 비우면 `null`.
 - **카테고리 비활성화**: 대표로 쓰는 장소가 있으면 `409 CATEGORY_STILL_PRIMARY`와 `details.affectedPlaceCount`. 화면은 개수와 "대표로 쓰는 장소 보기"(`/places?category=코드`, `primaryCategoryCode` 검색)로 안내한다. 일반 카테고리 연결은 유지된다.
 - **장소 검색 `primaryCategoryCode`**: 장소 목록에 대표 카테고리 필터를 추가했다.
@@ -36,6 +36,8 @@
 - **신고 목록**: `GET /reports`는 접수 시각 → ID 내림차순. 항목에 `ownerProfileIdAtReport`(신고 당시 소유 프로필)가 있고, `ownerProfileId`로 그 프로필 자체와 그 프로필이 작성한 게시글·대표 리뷰의 신고를 찾는다. 프로필 조치의 근거 신고를 고를 때 쓴다.
 - **노출 조치 오류**: 입력 오류는 `400 MODERATION_INVALID`(`targetType`·`actionType`의 `UNSUPPORTED_VALUE`, `reversesActionId`의 `REQUIRED`(해제)·`NOT_ALLOWED`(제한)·`NOT_FOUND`, `reason`의 `REQUIRED`·`TOO_LONG`, `reportIds`의 `NOT_LINKABLE`), 상태 충돌은 `409 MODERATION_CONFLICT`(이미 제한 중, 없거나 삭제된 대상 제한, 이미 종료된 제한 해제. 화면은 최신 상태를 다시 읽는다). 판단 근거는 1~1,000자. 조치 이력의 조회 조건 오류는 공통 `400 VALIDATION_FAILED`(`targetId`만 보내면 항상, 전체 이력은 유형과 ID가 모두 필요).
 - **분류 코드**: 형식 `^[a-z][a-z0-9_]{1,31}$`(`TAXONOMY_INVALID`의 `code` `INVALID_FORMAT`), 중복은 `409 CODE_DUPLICATE`(`code`의 `DUPLICATE`). 수정 경로의 코드 형식이 틀리면 `400 VALIDATION_FAILED`. 아이콘 코드는 등록에서 생략하면 `VALIDATION_FAILED`, 지원 목록 밖이면 `iconCode`의 `UNSUPPORTED_VALUE`.
+- **분류 이름과 활성 여부**: 이름은 앞뒤 공백 제거·NFC 정규화 후 1~50자(내부 공백 유지). 비면 `name`의 `REQUIRED`, 넘으면 `TOO_LONG`, 저장할 수 없는 문자는 `INVALID_FORMAT`. 등록에서 이름 누락·비문자열, 불리언이 아닌 `active`(`null` 포함)는 `VALIDATION_FAILED`. `active`를 생략하면 등록은 활성, 수정은 유지.
+- **레이블 목록**: `GET /labels`는 `code` 오름차순.
 - **초대 입력 오류**: 이메일 형식은 `400 VALIDATION_FAILED`(필드 오류 없음, 화면은 이메일 칸에 표시), 역할 오류만 `400 ADMIN_INVALID`(`roleCodes`의 `REQUIRED`·`UNSUPPORTED_VALUE`·`DUPLICATE`).
 - **장소 없음**: 공통 `404 NOT_FOUND`.
 - **링크 사전 확인**: `POST /auth/link-validations { purpose, token }` → `200 { expiresAt, email? }`, 쓸 수 없으면 `404 LINK_INVALID`. 링크를 소비하지 않고 발급자의 현재 초대 권한까지 확인한다.
@@ -43,10 +45,8 @@
 
 ## 아직 맞지 않는 것
 
-- **카테고리별 아이콘**: 카테고리는 11개지만 아이콘 선택지는 6개라, mock seed는 카테고리별 아이콘이 정해질 때까지 기존 아이콘을 나눠 쓴다.
-- **분류 이름 길이**: 이름의 최대 길이는 아직 계약에 없어 검사하지 않는다.
 - **초대 발송 1분 규칙**: 서버는 1분 넘게 `pending`에 남은 시도를 `unknown`으로 응답한다. mock의 시도는 5초 안에 확정되므로 이 경우를 재현하지 않는다.
-- **저장할 수 없는 문자**: 공통 입력 기준에 따라 널 문자·짝 없는 서로게이트가 있으면 값을 고치지 않고 거절한다(장소 텍스트 필드·새 사진 출처, 분류 이름·설명, 조치 판단 근거). 거절 규칙은 정책에 있지만 필드 오류 코드 이름이 계약에 없어 임시로 `INVALID_CHARACTER`를 쓴다.
+- **저장할 수 없는 문자**: 공통 입력 기준에 따라 널 문자·짝 없는 서로게이트가 있으면 값을 고치지 않고 거절한다(장소 텍스트 필드·새 사진 출처, 분류 설명, 조치 판단 근거). 거절 규칙은 정책에 있지만 이 필드들의 오류 코드 이름이 계약에 없어 임시로 `INVALID_CHARACTER`를 쓴다. 분류 이름만 `INVALID_FORMAT`으로 확정됐다.
 
 관리자 웹이 쓰는 API는 모두 docs 계약에 있다. 대상 하나를 조회하는 API는 계약에 없어, 신고 대상·조치 작성 화면은 다른 API를 조합하고 대상의 현재 상태·버전·작성자는 보여주지 않는다. 오류 코드의 확정/임시 구분은 [errors.ts](../src/clients/errors.ts)에 있다.
 
@@ -54,8 +54,8 @@
 
 회원 웹 프로토타입의 타입은 문서 API와 일부 다르다. 관리자 콘솔은 문서(design/api)를 따른다.
 
-| 항목 | plasurf-web | 관리자 콘솔 (문서 API) |
-|---|---|---|
-| 휴업 상태 값 | `suspended` | `temporarilyClosed` |
-| 주소 | `address` 하나 | `roadAddress`·`lotAddress` 분리, `locationDetail` |
-| 장소 ID | `p1` 같은 문자열 | UUID |
+| 항목         | plasurf-web      | 관리자 콘솔 (문서 API)                            |
+| ------------ | ---------------- | ------------------------------------------------- |
+| 휴업 상태 값 | `suspended`      | `temporarilyClosed`                               |
+| 주소         | `address` 하나   | `roadAddress`·`lotAddress` 분리, `locationDetail` |
+| 장소 ID      | `p1` 같은 문자열 | UUID                                              |
