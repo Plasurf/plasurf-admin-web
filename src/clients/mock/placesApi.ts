@@ -31,7 +31,7 @@ import {
 } from '../../domain/text';
 import { ApiError, type ApiFieldError } from '../errors';
 import type { PageParams } from '../ports/common';
-import { requirePermission } from './authApi';
+import { requirePermission } from './authSession';
 import { mockReverseGeocode } from './geocoding';
 import { paginate } from './paginate';
 import type { MockPhotoRecord, MockPhotoUploadRecord, MockPlaceRecord, MockState, MockStore } from './store';

@@ -14,7 +14,7 @@ import {
 } from '../../domain/taxonomy';
 import { ApiError, type ApiFieldError } from '../errors';
 import type { PageParams } from '../ports/common';
-import { requirePermission } from './authApi';
+import { requirePermission } from './authSession';
 import { paginate } from './paginate';
 import type { MockCategoryRecord, MockLabelRecord, MockState, MockStore } from './store';
 

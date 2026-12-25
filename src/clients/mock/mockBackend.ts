@@ -1,6 +1,8 @@
 import type { ReportTargetType } from '../../domain/moderation';
 import { createAdminsApi } from './adminsApi';
-import { createAuthApi, hasDueInvitations, seedAuthState, settleInvitations } from './authApi';
+import { createAuthApi } from './authApi';
+import { seedAuthState } from './authSeed';
+import { hasDueInvitations, settleInvitations } from './authTokens';
 import { SEED_CATEGORIES, SEED_LABELS, seedPlaces } from './catalogSeed';
 import { createModerationApi, findActiveRestriction } from './moderationApi';
 import { seedModeration } from './moderationSeed';
@@ -13,7 +15,9 @@ import { createTaxonomyApi } from './taxonomyApi';
  * 정책 규칙을 가능한 범위에서 재현하고, 개발용 패널에서 상태를 바꿀 수 있게 한다.
  */
 
-export { MOCK_COMMON_PASSWORDS, MOCK_PASSWORD, mockTokenPath, mockTokenStatus } from './authApi';
+export { MOCK_COMMON_PASSWORDS } from './authApi';
+export { MOCK_PASSWORD } from './authSeed';
+export { mockTokenPath, mockTokenStatus } from './authTokens';
 export type { MockFailureMode, MockState } from './store';
 
 function seedState({ now }: { now: () => number }): MockState {

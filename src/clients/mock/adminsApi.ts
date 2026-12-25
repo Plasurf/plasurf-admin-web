@@ -13,14 +13,9 @@ import {
 } from '../../domain/adminAccounts';
 import { ApiError } from '../errors';
 import type { PageParams } from '../ports/common';
-import {
-  applyRoleChange,
-  invitationDeliveryView,
-  issueToken,
-  activeInvitation,
-  recordRoleGrant,
-  requirePermission,
-} from './authApi';
+import { applyRoleChange, recordRoleGrant } from './adminRoles';
+import { requirePermission } from './authSession';
+import { activeInvitation, invitationDeliveryView, issueToken } from './authTokens';
 import { paginate } from './paginate';
 import type { MockAdminRecord, MockState, MockStore } from './store';
 
