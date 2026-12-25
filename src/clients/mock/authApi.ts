@@ -196,9 +196,11 @@ export function createAuthApi(store: MockStore) {
       if (!link) throw linkInvalid();
       const { token, admin } = link;
       assertNewPassword(input.password);
-      // 비밀번호 갱신·링크 소비·기존 세션 폐기를 함께 처리한다.
+      // 비밀번호 갱신·링크 소비·기존 세션 폐기·이메일 단위 로그인 실패 집계 초기화를 함께 처리한다.
+      // 접속 출처 집계와 재설정 요청 한도는 유지한다(design/authentication.md#관리자-비밀번호-재설정).
       store.update((draft) => {
         draft.admins.find((a) => a.id === admin.id)!.password = input.password;
+        delete draft.throttles[accountThrottleKey(admin.email)];
         draft.tokens.find((t) => t.id === token.id)!.consumedAt = iso();
         for (const session of draft.sessions) {
           if (session.adminId === admin.id && !session.revokedAt) session.revokedAt = iso();
