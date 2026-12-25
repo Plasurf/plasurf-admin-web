@@ -22,3 +22,11 @@ export function applyServerFieldErrors<T extends FieldValues>(
   }
   return true;
 }
+
+/**
+ * 서버 오류에 화면의 폼 필드로 옮길 수 있는 fieldErrors가 있는지. 없으면(폼에 없는 필드뿐이거나 fieldErrors가 비면)
+ * 화면은 일반 오류 안내를 보여줘야 한다.
+ */
+export function hasFormFieldError(error: unknown, formFields: readonly string[], fieldMap?: Record<string, string>) {
+  return isApiError(error) && error.fieldErrors.some((e) => formFields.includes(fieldMap?.[e.field] ?? e.field));
+}
