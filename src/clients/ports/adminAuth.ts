@@ -21,7 +21,7 @@ export interface TokenPasswordInput {
 
 /** 관리자 인증. design/api/admin.md#관리자-인증 */
 export interface AdminAuthClient {
-  /** 성공 시 서버가 관리자 세션 쿠키를 발급한다고 가정 */
+  /** POST /auth/session. 성공하면 서버가 관리자 세션 쿠키(plasurf_admin_session)를 발급한다. */
   login(input: LoginInput): Promise<AdminSession>;
   logout(): Promise<void>;
   /** 현재 세션과 요청 시점 역할. 세션이 없으면 401 */

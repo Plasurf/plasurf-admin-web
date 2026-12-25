@@ -154,6 +154,19 @@ describe('mock 비밀번호 재설정', () => {
     );
   });
 
+  it('재설정하면 이메일 단위 로그인 차단을 풀고 접속 출처 집계는 남긴다', async () => {
+    const backend = createMockBackend();
+    const attempt = () => failure(backend.auth.login({ email: 'super@plasurf.test', password: 'wrong password!!' }));
+    for (let i = 0; i < 5; i += 1) await attempt();
+    expect((await attempt()).code).toBe('LOGIN_RATE_LIMITED');
+
+    await backend.auth.requestPasswordReset({ email: 'super@plasurf.test' });
+    await backend.auth.resetPassword({ token: latestToken(backend, 'PASSWORD_RESET').token, password: NEW_PASSWORD });
+
+    expect(Object.keys(backend.getState().throttles)).toEqual(['source']);
+    await backend.auth.login({ email: 'super@plasurf.test', password: NEW_PASSWORD });
+  });
+
   it('재설정하면 링크를 소비하고 기존 세션을 모두 폐기한다', async () => {
     const backend = createMockBackend();
     await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
