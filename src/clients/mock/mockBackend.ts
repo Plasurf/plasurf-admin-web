@@ -22,6 +22,7 @@ function seedState({ now }: { now: () => number }): MockState {
     failureMode: 'none',
     geocodingFailure: false,
     photoProcessingFailure: false,
+    photoProcessingStalled: false,
     photos: [],
     photoUploads: [],
     categories: structuredClone(SEED_CATEGORIES),
@@ -71,6 +72,11 @@ export function createMockBackend({
       setPhotoProcessingFailure(enabled: boolean) {
         store.update((draft) => {
           draft.photoProcessingFailure = enabled;
+        });
+      },
+      setPhotoProcessingStalled(enabled: boolean) {
+        store.update((draft) => {
+          draft.photoProcessingStalled = enabled;
         });
       },
       /** 다른 관리자가 이 장소를 먼저 고친 상황을 만든다(이름·상세 위치·레이블을 바꾸고 버전을 올림). */

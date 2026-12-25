@@ -133,6 +133,17 @@ function applyWrite(base: Draft, write: PlaceWrite): Draft {
   return next;
 }
 
+/** 문자열을 유니코드 코드 포인트 순서로 비교한다(로캘 정렬이 아님). */
+function byCodePoint(a: string, b: string): number {
+  const x = [...a];
+  const y = [...b];
+  for (let i = 0; i < Math.min(x.length, y.length); i += 1) {
+    const diff = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!;
+    if (diff !== 0) return diff;
+  }
+  return x.length - y.length;
+}
+
 const PLACE_TEXT_FIELDS = [
   'name',
   'description',
@@ -300,7 +311,8 @@ export function createPlacesApi(store: MockStore, processImage: ImageProcessor, 
         .filter(
           (p) => !term || p.name.toLowerCase().includes(term) || (p.roadAddress ?? '').toLowerCase().includes(term),
         )
-        .sort((a, b) => a.name.localeCompare(b.name, 'ko') || a.id.localeCompare(b.id));
+        // 이름의 유니코드 코드 포인트 순서, 같으면 ID 순 (design/api/admin.md 장소 검색)
+        .sort((a, b) => byCodePoint(a.name, b.name) || byCodePoint(a.id, b.id));
       return paginate(
         matched.map((p) => toSummary(p, state)),
         params,
@@ -401,6 +413,8 @@ export function createPlacesApi(store: MockStore, processImage: ImageProcessor, 
     async transferPhotoUpload(uploadId: string, file: Blob): Promise<{ processed: Promise<void> }> {
       const processed = (async () => {
         if (processingDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, processingDelayMs));
+        // 처리 지연을 켜 두는 동안은 끝내지 않는다(pending 유지).
+        while (store.getState().photoProcessingStalled) await new Promise((resolve) => setTimeout(resolve, 200));
         let url: string | null = null;
         let errorCode: string | null = null;
         try {

@@ -229,6 +229,8 @@ export interface MockState {
   geocodingFailure: boolean;
   /** 사진 변환 실패를 흉내 낸다. */
   photoProcessingFailure: boolean;
+  /** 사진 처리가 끝나지 않는 상황(처리 지연)을 흉내 낸다. 끄면 이어서 처리한다. */
+  photoProcessingStalled: boolean;
   photos: MockPhotoRecord[];
   photoUploads: MockPhotoUploadRecord[];
   categories: MockCategoryRecord[];

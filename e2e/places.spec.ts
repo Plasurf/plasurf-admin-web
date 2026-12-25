@@ -52,6 +52,33 @@ test('사진: 올리거나 변환 중인 사진은 취소할 수 있다', async 
   await expect(page.getByText('새 사진', { exact: true })).toHaveCount(0);
 });
 
+test('사진: 30초 안에 처리가 끝나지 않으면 실패로 버리지 않고 직접 다시 확인한다', async ({ page }) => {
+  await page.clock.install();
+  await login(page, '/places/10000000-0000-4000-8000-000000000002'); // 파운드 서울
+  await page.getByRole('button', { name: 'Mock' }).click();
+  await page.getByLabel('사진 처리 지연 (켜 두는 동안 처리가 끝나지 않음)').check();
+  await page.keyboard.press('Escape');
+
+  await page.locator('input[type=file]').setInputFiles([{ name: 'slow.png', mimeType: 'image/png', buffer: TINY_PNG }]);
+  await expect(page.getByText('변환 중')).toBeVisible();
+  await page.clock.fastForward('00:31');
+  await expect(page.getByText('처리가 늦어지고 있습니다')).toBeVisible();
+  // 저장을 막지 않는다(사진 올리는 중 표시가 사라짐).
+  await expect(page.getByRole('button', { name: '사진 올리는 중…' })).toHaveCount(0);
+
+  // 아직 처리 중이면 그대로 두고 알린다.
+  await page.getByRole('button', { name: '상태 확인' }).click();
+  await expect(page.getByText('slow.png: 아직 처리 중입니다', { exact: false })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Mock' }).click();
+  await page.getByLabel('사진 처리 지연 (켜 두는 동안 처리가 끝나지 않음)').uncheck();
+  await page.keyboard.press('Escape');
+  await page.clock.fastForward('00:02');
+  await page.getByRole('button', { name: '상태 확인' }).click();
+  await expect(page.getByText('새 사진', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('처리가 늦어지고 있습니다')).toHaveCount(0);
+});
+
 test('검색칸은 주소의 검색어를 따르고, 필터를 바꾸면 입력한 검색어로 함께 찾는다', async ({ page }) => {
   await login(page, '/places?q=서울숲');
   // 새로 불러오면 mock이 초기화되므로 앱 안에서 주소만 바꾼다.

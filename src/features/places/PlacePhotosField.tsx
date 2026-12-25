@@ -14,6 +14,7 @@ import {
   TextInput,
   Tooltip,
   UnstyledButton,
+  Button,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconChevronLeft, IconChevronRight, IconTrash, IconUpload, IconX } from '@tabler/icons-react';
@@ -26,12 +27,15 @@ import { formPhotoKey, type FormPhoto } from './placeForm';
 interface PendingUpload {
   key: string;
   fileName: string;
-  status: 'uploading' | 'processing' | 'failed';
+  /** stalled: 자동 확인 시간이 지났지만 아직 처리 중. 저장을 막지 않고 수동으로 다시 확인한다. */
+  status: 'uploading' | 'processing' | 'stalled' | 'failed';
+  uploadId?: string;
   message?: string;
 }
 
 const POLL_INTERVAL_MS = 800;
-const POLL_LIMIT = 60;
+/** 업로드 전송을 마친 뒤 자동으로 처리 상태를 확인하는 시간 (design/data-lifecycle.md 화면 상태 확인) */
+const AUTO_CHECK_MS = 30_000;
 
 /**
  * 공용 장소 사진(최대 5장, 첫 번째가 대표).
@@ -78,8 +82,10 @@ export function PlacePhotosField({
     updatePending(key, null);
   };
 
-  const inFlight = pending.filter((p) => p.status !== 'failed').length;
-  const remaining = PLACE_PHOTO_MAX - photos.length - inFlight;
+  // 처리가 늦어진 사진도 나중에 들어올 수 있으니 자리는 남겨 두지만, 저장은 올리거나 자동 확인 중일 때만 막는다.
+  const reserved = pending.filter((p) => p.status !== 'failed').length;
+  const inFlight = pending.filter((p) => p.status === 'uploading' || p.status === 'processing').length;
+  const remaining = PLACE_PHOTO_MAX - photos.length - reserved;
   useEffect(() => onPendingChange(inFlight), [inFlight, onPendingChange]);
 
   const updatePending = (key: string, patch: Partial<PendingUpload> | null) =>
@@ -93,6 +99,27 @@ export function PlacePhotosField({
       message: (code && IMAGE_PROBLEM_MESSAGES[code]) ?? '올리지 못했습니다. 잠시 후 다시 시도해 주세요.',
     });
 
+  /** 처리 상태를 한 번 확인해 반영한다. 아직 처리 중이면 'pending'. */
+  async function checkOnce(key: string, uploadId: string): Promise<'pending' | 'settled'> {
+    try {
+      const result = await check.mutateAsync(uploadId);
+      if (stopped(key)) return 'settled';
+      if (result.status === 'pending') return 'pending';
+      if (result.status === 'ready' && result.previewUrl) {
+        updatePending(key, null);
+        // 여러 장이 거의 동시에 끝나도 서로 덮어쓰지 않게, 렌더를 기다리지 않고 ref를 바로 갱신한다.
+        const next: FormPhoto[] = [...photosRef.current, { kind: 'new', uploadId, url: result.previewUrl, source: '' }];
+        photosRef.current = next;
+        onChange(next);
+      } else {
+        fail(key, result.status === 'failed' ? (result.errorCode ?? 'PROCESSING_FAILED') : 'PROCESSING_FAILED');
+      }
+    } catch {
+      fail(key);
+    }
+    return 'settled';
+  }
+
   async function upload(key: string, file: File) {
     let uploadId: string;
     try {
@@ -101,31 +128,22 @@ export function PlacePhotosField({
       return fail(key, isApiError(e) ? e.fieldErrors[0]?.code : undefined);
     }
     if (stopped(key)) return;
-    updatePending(key, { status: 'processing' });
-    for (let attempt = 0; attempt < POLL_LIMIT; attempt += 1) {
+    updatePending(key, { status: 'processing', uploadId });
+    const deadline = Date.now() + AUTO_CHECK_MS;
+    while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
       if (stopped(key)) return;
-      try {
-        const result = await check.mutateAsync(uploadId);
-        if (stopped(key)) return;
-        if (result.status === 'ready' && result.previewUrl) {
-          updatePending(key, null);
-          // 여러 장이 거의 동시에 끝나도 서로 덮어쓰지 않게, 렌더를 기다리지 않고 ref를 바로 갱신한다.
-          const next: FormPhoto[] = [
-            ...photosRef.current,
-            { kind: 'new', uploadId, url: result.previewUrl, source: '' },
-          ];
-          photosRef.current = next;
-          onChange(next);
-          return;
-        }
-        if (result.status === 'failed') return fail(key, result.errorCode ?? 'PROCESSING_FAILED');
-        if (result.status !== 'pending') return fail(key, 'PROCESSING_FAILED');
-      } catch {
-        return fail(key);
-      }
+      if ((await checkOnce(key, uploadId)) === 'settled') return;
     }
-    fail(key, 'PROCESSING_TIMEOUT');
+    // 서버 처리 시한(최대 5분)은 남아 있을 수 있다. 실패로 버리지 않고 수동 확인으로 넘긴다.
+    if (!stopped(key)) updatePending(key, { status: 'stalled' });
+  }
+
+  async function checkStalled(item: PendingUpload) {
+    if (!item.uploadId) return;
+    if ((await checkOnce(item.key, item.uploadId)) === 'pending') {
+      notifications.show({ message: `${item.fileName}: 아직 처리 중입니다. 잠시 뒤 다시 확인해 주세요.` });
+    }
   }
 
   const addFiles = (files: File[]) => {
@@ -293,10 +311,23 @@ export function PlacePhotosField({
                   >
                     <IconX size={14} />
                   </ActionIcon>
-                  <Loader size="sm" />
-                  <Text size="xs" c="dimmed">
-                    {item.status === 'uploading' ? '올리는 중' : '변환 중'}
-                  </Text>
+                  {item.status === 'stalled' ? (
+                    <>
+                      <Text size="xs" ta="center">
+                        처리가 늦어지고 있습니다
+                      </Text>
+                      <Button size="compact-xs" variant="light" onClick={() => void checkStalled(item)}>
+                        상태 확인
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Loader size="sm" />
+                      <Text size="xs" c="dimmed">
+                        {item.status === 'uploading' ? '올리는 중' : '변환 중'}
+                      </Text>
+                    </>
+                  )}
                   <Text size="xs" c="dimmed" ta="center" lineClamp={1}>
                     {item.fileName}
                   </Text>
