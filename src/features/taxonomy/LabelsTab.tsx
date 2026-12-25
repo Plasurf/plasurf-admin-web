@@ -50,7 +50,15 @@ export function LabelsTab() {
                       </Text>
                     )}
                   </Table.Td>
-                  <Table.Td>{LABEL_TYPE_LABELS[label.type]}</Table.Td>
+                  <Table.Td>
+                    {label.type ? (
+                      LABEL_TYPE_LABELS[label.type]
+                    ) : (
+                      <Text size="sm" c="dimmed">
+                        미지정
+                      </Text>
+                    )}
+                  </Table.Td>
                   <Table.Td>
                     <Text size="sm" ff="monospace">
                       {label.code}

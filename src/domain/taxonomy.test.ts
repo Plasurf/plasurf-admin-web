@@ -14,6 +14,6 @@ describe('분류 이름·설명 규칙', () => {
     expect(taxonomyDescriptionProblem('   ')).toBeNull();
     expect(taxonomyDescriptionProblem(`${'ㄱ'.repeat(500)}   `)).toBeNull();
     expect(taxonomyDescriptionProblem('ㄱ'.repeat(501))).toBe('TOO_LONG');
-    expect(taxonomyDescriptionProblem('설명\u0000')).toBe('INVALID_CHARACTER');
+    expect(taxonomyDescriptionProblem('설명\u0000')).toBe('INVALID_FORMAT');
   });
 });

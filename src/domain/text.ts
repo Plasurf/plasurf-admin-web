@@ -38,7 +38,7 @@ export function hasUnstorableChar(value: string | null | undefined): boolean {
   return value != null && UNSTORABLE_CHAR.test(value);
 }
 
-/** 저장할 수 없는 문자의 필드 오류 코드. docs에 이름이 없어 쓰는 임시값 */
-export const INVALID_CHARACTER = 'INVALID_CHARACTER';
+/** 저장할 수 없는 문자의 필드 오류 코드 (확정, design/api/admin.md: 장소 텍스트·새 사진 출처·분류 이름·설명·조치 판단 근거) */
+export const UNSTORABLE_CHAR_CODE = 'INVALID_FORMAT';
 
-export const INVALID_CHARACTER_MESSAGE = '저장할 수 없는 문자(널 문자 등)가 들어 있습니다. 해당 문자를 지워 주세요.';
+export const UNSTORABLE_CHAR_MESSAGE = '저장할 수 없는 문자(널 문자 등)가 들어 있습니다. 해당 문자를 지워 주세요.';

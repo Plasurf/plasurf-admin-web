@@ -146,8 +146,8 @@ describe('mock 장소 등록·수정', () => {
       backend.places.create({ ...NEW_PLACE, name: '새\u0000카페', openingSource: '\uDE00', openedOn: '2026-01-01' }),
     );
     expect(error.code).toBe('PLACE_INVALID');
-    expect(error.fieldErrors).toContainEqual({ field: 'name', code: 'INVALID_CHARACTER' });
-    expect(error.fieldErrors).toContainEqual({ field: 'openingSource', code: 'INVALID_CHARACTER' });
+    expect(error.fieldErrors).toContainEqual({ field: 'name', code: 'INVALID_FORMAT' });
+    expect(error.fieldErrors).toContainEqual({ field: 'openingSource', code: 'INVALID_FORMAT' });
     const created = await backend.places.create({ ...NEW_PLACE, description: '이모지 😀' });
     expect(created.place.description).toBe('이모지 😀');
   });

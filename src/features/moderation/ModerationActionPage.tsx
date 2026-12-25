@@ -22,8 +22,8 @@ import {
 } from '../../domain/moderation';
 import {
   hasUnstorableChar,
-  INVALID_CHARACTER,
-  INVALID_CHARACTER_MESSAGE,
+  UNSTORABLE_CHAR_CODE,
+  UNSTORABLE_CHAR_MESSAGE,
   normalizeText,
   textLength,
 } from '../../domain/text';
@@ -111,7 +111,7 @@ const FORM_FIELDS = ['reason', 'reportIds'];
 const schema = z.object({
   reason: z
     .string()
-    .refine((v) => !hasUnstorableChar(v), INVALID_CHARACTER_MESSAGE)
+    .refine((v) => !hasUnstorableChar(v), UNSTORABLE_CHAR_MESSAGE)
     .refine((v) => normalizeText(v) !== '', '판단 근거를 입력해 주세요.')
     .refine(
       (v) => textLength(v) <= MODERATION_REASON_MAX_LENGTH,
@@ -182,8 +182,8 @@ function ActionForm({
             messages: (field, code) =>
               field === 'reportIds'
                 ? '이 대상에 연결할 수 없는 신고가 있습니다.'
-                : code === INVALID_CHARACTER
-                  ? INVALID_CHARACTER_MESSAGE
+                : code === UNSTORABLE_CHAR_CODE
+                  ? UNSTORABLE_CHAR_MESSAGE
                   : code === 'TOO_LONG'
                     ? `${MODERATION_REASON_MAX_LENGTH}자 이하로 입력해 주세요.`
                     : '판단 근거를 입력해 주세요.',

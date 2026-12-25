@@ -18,9 +18,9 @@ import {
 } from '../../domain/placeRules';
 import {
   hasUnstorableChar,
-  INVALID_CHARACTER,
+  UNSTORABLE_CHAR_CODE,
   normalizeAddress,
-  INVALID_CHARACTER_MESSAGE,
+  UNSTORABLE_CHAR_MESSAGE,
   normalizeOptionalText,
   normalizeText,
   textLength,
@@ -181,10 +181,10 @@ export function makePlaceSchema(original: AdminPlace | null, now: () => number =
         'openingSource',
       ] as const;
       for (const field of textFields) {
-        if (hasUnstorableChar(values[field])) issue(field, INVALID_CHARACTER_MESSAGE);
+        if (hasUnstorableChar(values[field])) issue(field, UNSTORABLE_CHAR_MESSAGE);
       }
       if (values.photos.some((p) => p.kind === 'new' && hasUnstorableChar(p.source))) {
-        issue('photos', `사진 출처에 ${INVALID_CHARACTER_MESSAGE}`);
+        issue('photos', `사진 출처에 ${UNSTORABLE_CHAR_MESSAGE}`);
       }
 
       if (normalizeText(values.name) === '') issue('name', '장소 이름을 입력해 주세요.');
@@ -313,8 +313,8 @@ export const PLACE_FIELD_MAP: Record<string, keyof PlaceFormValues> = { position
 export function placeErrorMessage(field: string, code: string): string {
   if (code in BUSINESS_MESSAGES) return BUSINESS_MESSAGES[code]!;
   if (code in OPENING_MESSAGES) return OPENING_MESSAGES[code]!;
-  if (code === INVALID_CHARACTER)
-    return field === 'photos' ? `사진 출처에 ${INVALID_CHARACTER_MESSAGE}` : INVALID_CHARACTER_MESSAGE;
+  if (code === UNSTORABLE_CHAR_CODE)
+    return field === 'photos' ? `사진 출처에 ${UNSTORABLE_CHAR_MESSAGE}` : UNSTORABLE_CHAR_MESSAGE;
   if (code === 'TOO_MANY') return `사진은 최대 ${PLACE_PHOTO_MAX}장입니다.`;
   if (code === 'DUPLICATE') return '같은 사진이 두 번 들어 있습니다.';
   if (code === 'UNKNOWN_PHOTO')

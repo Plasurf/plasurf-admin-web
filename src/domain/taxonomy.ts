@@ -1,5 +1,5 @@
 /** 장소 카테고리·레이블. design/api/admin.md#장소와-분류-관리 */
-import { hasUnstorableChar, INVALID_CHARACTER, normalizeOptionalText, normalizeText, textLength } from './text';
+import { hasUnstorableChar, UNSTORABLE_CHAR_CODE, normalizeOptionalText, normalizeText, textLength } from './text';
 
 export interface AdminCategory {
   code: string;
@@ -21,7 +21,8 @@ export interface AdminLabel {
   name: string;
   /** 어떤 근거로 부여할지 적는 관리자용 설명. 없으면 null */
   description: string | null;
-  type: LabelType;
+  /** 타입을 정하기 전에 만든 기존 레이블은 null이다(관리 API, plasurf-docs 계약은 항상 값이 있다고 정의) */
+  type: LabelType | null;
   active: boolean;
   /** 이 레이블이 붙은 고유 장소 수. 폐업·휴업 포함 */
   placeCount: number;
@@ -49,7 +50,8 @@ export interface LabelCreate {
   description?: string | null;
   active?: boolean;
 }
-export type LabelUpdate = Partial<Pick<AdminLabel, 'name' | 'description' | 'type' | 'active'>>;
+/** 타입은 지울 수 없고 정하거나 바꾸기만 한다. */
+export type LabelUpdate = Partial<Pick<AdminLabel, 'name' | 'description' | 'active'> & { type: LabelType }>;
 
 /** 레이블 타입 (확정) */
 export const LABEL_TYPES = ['cuisine', 'menu', 'atmosphere', 'amenity', 'visit_condition'] as const;
@@ -103,15 +105,15 @@ export function taxonomyNameProblem(name: string): TaxonomyNameProblem | null {
   return null;
 }
 
-export type TaxonomyDescriptionProblem = typeof INVALID_CHARACTER | 'TOO_LONG';
+export type TaxonomyDescriptionProblem = typeof UNSTORABLE_CHAR_CODE | 'TOO_LONG';
 
 /**
  * 분류 설명 검사 (design/api/admin.md#분류-설명과-레이블-타입). 선택 입력이라 비어 있어도 된다.
- * 저장할 수 없는 문자의 코드는 계약에 없어 INVALID_CHARACTER(가정), 정규화 후 500자를 넘으면 TOO_LONG.
+ * 저장할 수 없는 문자는 INVALID_FORMAT(확정), 정규화 후 500자를 넘으면 TOO_LONG.
  */
 export function taxonomyDescriptionProblem(description: string | null): TaxonomyDescriptionProblem | null {
   if (description === null) return null;
-  if (hasUnstorableChar(description)) return INVALID_CHARACTER;
+  if (hasUnstorableChar(description)) return UNSTORABLE_CHAR_CODE;
   const normalized = normalizeOptionalText(description);
   if (normalized !== null && textLength(normalized) > TAXONOMY_DESCRIPTION_MAX_LENGTH) return 'TOO_LONG';
   return null;
