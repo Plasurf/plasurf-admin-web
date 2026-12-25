@@ -17,7 +17,7 @@ import {
   type AdminAccountSummary,
   type GrantableRole,
 } from '../../domain/adminAccounts';
-import { AdminStatusBadge } from './AdminStatus';
+import { AdminStatusBadge, DeliveryBadge } from './AdminStatus';
 import { useInviteAdmin } from './queries';
 
 const schema = z.object({
@@ -44,12 +44,21 @@ export function InviteAdminModal({
     defaultValues: { email: '', roleCodes: ['SUPERADMIN'] },
   });
 
-  /** GET /admins?email=…로 같은 이메일의 계정을 찾는다. */
-  const findByEmail = async (email: string): Promise<AdminAccountSummary | null | 'failed'> => {
+  const [checking, setChecking] = useState(false);
+
+  /**
+   * GET /admins?email=…(정규화한 이메일)로 같은 이메일의 계정을 찾아 결과를 보여준다. 초대는 자동으로 다시 보내지 않는다.
+   * plasurf-docs product/scenarios/administration.md#초대-결과를-확인하고-이어서-처리한다
+   */
+  const checkByEmail = async (email: string, inUse: boolean) => {
+    setChecking(true);
     try {
-      return (await adminAccounts.list({ email })).items[0] ?? null;
+      const found = (await adminAccounts.list({ email })).items[0] ?? null;
+      setLookup(found ? { kind: inUse ? 'inUse' : 'recovered', account: found } : { kind: 'notFound' });
     } catch {
-      return 'failed';
+      setLookup({ kind: 'failed', email, inUse });
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -88,10 +97,7 @@ export function InviteAdminModal({
           const inUse = isApiError(error) && error.code === 'ADMIN_EMAIL_IN_USE';
           const noAnswer = !isApiError(error) || error.status >= 500;
           if (!inUse && !noAnswer) return;
-          const found = await findByEmail(variables.email);
-          if (found === 'failed') setLookup({ kind: 'failed' });
-          else if (found) setLookup({ kind: inUse ? 'inUse' : 'recovered', account: found });
-          else setLookup({ kind: 'notFound' });
+          await checkByEmail(variables.email, inUse);
         },
       },
     );
@@ -112,7 +118,14 @@ export function InviteAdminModal({
     <Modal opened onClose={onClose} title="관리자 초대" centered>
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
-          {lookup && <LookupNotice lookup={lookup} onOpen={openAccount} />}
+          {lookup && (
+            <LookupNotice
+              lookup={lookup}
+              onOpen={openAccount}
+              checking={checking}
+              onRetry={(failed) => void checkByEmail(failed.email, failed.inUse)}
+            />
+          )}
           {showGenericError && (
             <Alert color="red" icon={<IconAlertCircle />}>
               초대하지 못했습니다. 잠시 후 다시 시도해 주세요.
@@ -165,10 +178,21 @@ export function InviteAdminModal({
   );
 }
 
-type Lookup = { kind: 'inUse' | 'recovered'; account: AdminAccountSummary } | { kind: 'notFound' } | { kind: 'failed' };
+type FailedLookup = { kind: 'failed'; email: string; inUse: boolean };
+type Lookup = { kind: 'inUse' | 'recovered'; account: AdminAccountSummary } | { kind: 'notFound' } | FailedLookup;
 
 /** 중복·응답 없음 뒤 이메일로 확인한 결과 안내 */
-function LookupNotice({ lookup, onOpen }: { lookup: Lookup; onOpen: (adminId: string) => void }) {
+function LookupNotice({
+  lookup,
+  onOpen,
+  checking,
+  onRetry,
+}: {
+  lookup: Lookup;
+  onOpen: (adminId: string) => void;
+  checking: boolean;
+  onRetry: (failed: FailedLookup) => void;
+}) {
   if (lookup.kind === 'notFound') {
     return (
       <Alert color="gray" icon={<IconInfoCircle />}>
@@ -179,7 +203,12 @@ function LookupNotice({ lookup, onOpen }: { lookup: Lookup; onOpen: (adminId: st
   if (lookup.kind === 'failed') {
     return (
       <Alert color="red" icon={<IconAlertCircle />}>
-        초대 결과를 확인하지 못했습니다. 잠시 후 관리자 목록에서 이 이메일을 확인해 주세요.
+        <Stack gap="xs">
+          <Text size="sm">초대 결과를 확인하지 못했습니다. 입력한 내용은 그대로 두었습니다.</Text>
+          <Button size="xs" variant="light" w="fit-content" loading={checking} onClick={() => onRetry(lookup)}>
+            다시 확인
+          </Button>
+        </Stack>
       </Alert>
     );
   }
@@ -193,7 +222,11 @@ function LookupNotice({ lookup, onOpen }: { lookup: Lookup; onOpen: (adminId: st
       <Stack gap="xs">
         <Group gap="xs">
           <Text size="sm">{account.email}</Text>
-          <AdminStatusBadge account={account} />
+          <AdminStatusBadge account={account} showDelivery={false} />
+          {/* 최신 초대 메일 발송 상태(접수됨 포함) */}
+          {account.status === 'invited' && account.invitationDelivery && (
+            <DeliveryBadge delivery={account.invitationDelivery} withTime />
+          )}
         </Group>
         <Text size="xs" c="dimmed">
           {lookup.kind === 'inUse'

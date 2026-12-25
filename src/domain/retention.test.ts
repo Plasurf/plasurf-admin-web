@@ -23,5 +23,9 @@ describe('보관 기한 D-n', () => {
     expect(formatDaysLeft(3)).toBe('D-3');
     expect(latestRetention(['2027-01-01T00:00:00Z', '2027-02-01T00:00:00Z'])).toBe('2027-02-01T00:00:00Z');
     expect(latestRetention(['2027-01-01T00:00:00Z', null])).toBeNull();
+    // 소수 자릿수가 달라도 시각으로 비교한다(문자열로는 '.123Z' < 'Z'라 순서가 뒤집힌다).
+    expect(latestRetention(['2027-01-01T00:00:00Z', '2027-01-01T00:00:00.123456Z'])).toBe(
+      '2027-01-01T00:00:00.123456Z',
+    );
   });
 });

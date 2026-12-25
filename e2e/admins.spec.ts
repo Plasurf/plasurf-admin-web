@@ -74,3 +74,24 @@ test('이미 등록된 이메일로 초대하면 기존 계정을 안내하고 �
   await expect(page).toHaveURL(/\/admins\/[\w-]+$/);
   await expect(page.getByRole('heading', { name: /invited@plasurf\.test/ })).toBeVisible();
 });
+
+test('초대 결과를 확인하지 못하면 입력을 보존하고 다시 확인할 수 있다', async ({ page }) => {
+  await login(page, '/admins');
+  await page.getByRole('button', { name: '관리자 초대' }).click();
+  const dialog = page.getByRole('dialog', { name: '관리자 초대' });
+  await dialog.getByLabel('이메일').fill('Retry.Me@Plasurf.test');
+
+  // 초대와 이메일 확인이 모두 503이 되도록 장애를 켠다. 패널은 초대 창 아래에 열려 있어 클릭 이벤트를 직접 보낸다.
+  await page.getByRole('button', { name: 'Mock' }).dispatchEvent('click');
+  await page.getByText('모든 요청 503').dispatchEvent('click');
+
+  await dialog.getByRole('button', { name: '초대 메일 보내기' }).click();
+  await expect(dialog.getByText('초대 결과를 확인하지 못했습니다.', { exact: false })).toBeVisible();
+  await expect(dialog.getByLabel('이메일')).toHaveValue('Retry.Me@Plasurf.test');
+
+  // 장애가 풀린 뒤 다시 확인하면 계정이 없다고 안내하고, 초대를 자동으로 다시 보내지 않는다.
+  await page.getByText('정상', { exact: true }).dispatchEvent('click');
+  await dialog.getByRole('button', { name: '다시 확인' }).click();
+  await expect(dialog.getByText('초대가 만들어지지 않았습니다. 다시 보낼 수 있습니다.')).toBeVisible();
+  await expect(dialog.getByLabel('이메일')).toHaveValue('Retry.Me@Plasurf.test');
+});
