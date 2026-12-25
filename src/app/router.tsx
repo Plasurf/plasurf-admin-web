@@ -15,9 +15,7 @@ import { ReportDetailPage } from '../features/moderation/ReportDetailPage';
 import { ReportTargetPage } from '../features/moderation/ReportTargetPage';
 import { ReportsPage } from '../features/moderation/ReportsPage';
 import { AppLayout } from './AppLayout';
-import { SECTION_NAV } from './navigation';
 import { HomePage } from './pages/HomePage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
 import { NotFoundPage } from './pages/StatusPages';
 import { RequirePermission } from './RequirePermission';
 
@@ -90,19 +88,6 @@ export const router = createBrowserRouter([
                   { path: ':reportId', element: <ReportDetailPage /> },
                 ],
               },
-              // 아직 만들지 않은 영역은 권한만 확인하는 빈 화면이다.
-              ...SECTION_NAV.filter((item) => !['/places', '/taxonomy', '/admins', '/reports'].includes(item.path)).map(
-                (item) => ({
-                  path: `${item.path.slice(1)}/*`,
-                  element: item.permission ? (
-                    <RequirePermission permission={item.permission}>
-                      <PlaceholderPage title={item.label} description={item.description} />
-                    </RequirePermission>
-                  ) : (
-                    <PlaceholderPage title={item.label} description={item.description} />
-                  ),
-                }),
-              ),
               { path: '*', element: <NotFoundPage /> },
             ],
           },

@@ -17,7 +17,7 @@ const PASSWORD_MESSAGES: Record<string, string> = {
   BLOCKED: '흔하거나 유출된 비밀번호라 사용할 수 없습니다. 다른 비밀번호를 입력해 주세요.',
 };
 
-export function passwordMessage(code: string): string {
+function passwordMessage(code: string): string {
   return PASSWORD_MESSAGES[code] ?? '사용할 수 없는 비밀번호입니다.';
 }
 

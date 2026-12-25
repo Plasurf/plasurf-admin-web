@@ -143,7 +143,7 @@ export function displayAddress(place: {
   return region ? { text: region, kind: 'region' } : { text: '주소·지역 미확인', kind: 'none' };
 }
 
-export function formatRegion(region: PlaceRegion | null): string | null {
+function formatRegion(region: PlaceRegion | null): string | null {
   if (!region) return null;
   const parts = [region.sido, region.sigungu, region.eupmyeondong].filter(Boolean);
   return parts.length > 0 ? parts.join(' ') : null;

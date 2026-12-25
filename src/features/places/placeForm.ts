@@ -135,13 +135,13 @@ function toMinute(iso: string): string | null {
   return fromKstInput(toKstInput(iso));
 }
 
-export const BUSINESS_MESSAGES: Record<string, string> = {
+const BUSINESS_MESSAGES: Record<string, string> = {
   VERIFICATION_PAIR_REQUIRED: '확인 출처와 확인 시각을 함께 입력해 주세요.',
   VERIFICATION_REQUIRED: '영업 상태를 바꾸거나 휴업·폐업으로 둘 때는 확인 출처와 확인 시각이 필요합니다.',
   FUTURE_DATETIME: '확인 시각은 현재 이후일 수 없습니다.',
 };
 
-export const OPENING_MESSAGES: Record<string, string> = {
+const OPENING_MESSAGES: Record<string, string> = {
   OPENING_PAIR_REQUIRED: '개업일과 확인 출처를 함께 입력해 주세요.',
   FUTURE_DATE: '확인된 실제 개업일만 입력합니다. 미래 날짜는 입력할 수 없습니다.',
 };

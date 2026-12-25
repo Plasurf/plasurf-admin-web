@@ -56,6 +56,17 @@ function snapshotOf(state: MockState, report: MockReport): MockReportSnapshot {
 const RETENTION_MS = RETENTION_DAYS * 24 * 60 * 60 * 1000;
 const addRetention = (iso: string) => new Date(Date.parse(iso) + RETENTION_MS).toISOString();
 
+/** 적용 중인 제한: 종료되지 않은 노출 제한 */
+const isActiveRestriction = (action: MockModerationAction) =>
+  action.actionType === 'restrictVisibility' && !action.endedAt;
+
+/** 대상의 적용 중인 제한(대상별 최대 하나) */
+export function findActiveRestriction(state: MockState, targetType: string, targetId: string) {
+  return state.moderationActions.find(
+    (a) => a.targetType === targetType && a.targetId === targetId && isActiveRestriction(a),
+  );
+}
+
 /** 조치 기록의 보관 기한: 적용 중인 제한은 null, 종료된 제한은 종료 후 90일, 해제 기록은 해제한 제한과 같다. */
 function actionRetainUntil(state: MockState, action: MockModerationAction): string | null {
   if (action.actionType === 'restrictVisibility') return action.endedAt ? addRetention(action.endedAt) : null;
@@ -103,7 +114,7 @@ function toAction(state: MockState, action: MockModerationAction): ModerationAct
   void _actor;
   return {
     ...rest,
-    active: action.actionType === 'restrictVisibility' && !action.endedAt,
+    active: isActiveRestriction(action),
     retainUntil: actionRetainUntil(state, action),
   };
 }
@@ -151,10 +162,7 @@ function targetSummaries(state: MockState, now: number): ReportTargetSummary[] {
         (r) => state.members.find((m) => m.id === r.reporterProfileId)?.accountId ?? r.reporterProfileId,
       ),
     );
-    const active = state.moderationActions.find(
-      (a) =>
-        a.targetType === group.type && a.targetId === group.id && a.actionType === 'restrictVisibility' && !a.endedAt,
-    );
+    const active = findActiveRestriction(state, group.type, group.id);
     return {
       targetType: group.type,
       targetId: group.id,
@@ -283,7 +291,7 @@ export function createModerationApi(store: MockStore) {
         .filter((a) => isActionRetained(state, a, now()))
         .filter((a) => !params.targetType || a.targetType === params.targetType)
         .filter((a) => !params.targetId || a.targetId === params.targetId)
-        .filter((a) => !params.activeOnly || (a.actionType === 'restrictVisibility' && !a.endedAt))
+        .filter((a) => !params.activeOnly || isActiveRestriction(a))
         .sort(byNewest)
         .map((a) => ({
           ...toAction(state, a),
@@ -300,9 +308,7 @@ export function createModerationApi(store: MockStore) {
       const state = store.getState();
       return {
         unrestrictedReportTargetCount: targetSummaries(state, now()).filter((t) => !t.activeRestrictionId).length,
-        activeRestrictionCount: state.moderationActions.filter(
-          (a) => a.actionType === 'restrictVisibility' && !a.endedAt,
-        ).length,
+        activeRestrictionCount: state.moderationActions.filter(isActiveRestriction).length,
         temporarilyClosedPlaceCount: state.places.filter((p) => p.businessStatus === 'temporarilyClosed').length,
       };
     },
@@ -361,13 +367,7 @@ export function createModerationApi(store: MockStore) {
       if (errors.length) throw invalid(errors);
       const target = targetRecord(state, input.targetType, input.targetId);
 
-      const active = state.moderationActions.find(
-        (a) =>
-          a.targetType === input.targetType &&
-          a.targetId === input.targetId &&
-          a.actionType === 'restrictVisibility' &&
-          !a.endedAt,
-      );
+      const active = findActiveRestriction(state, input.targetType, input.targetId);
       const action: MockModerationAction = {
         id: crypto.randomUUID(),
         targetType: input.targetType,

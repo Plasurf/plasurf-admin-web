@@ -97,3 +97,11 @@ export class ApiError extends Error {
 export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
+
+/**
+ * 400 VALIDATION_FAILED(필드 오류 없음). 화면이 입력 형식을 먼저 검사하므로, 이메일만 받는 요청(초대·재설정 요청)에서
+ * 남는 경우는 서버의 이메일 형식 판정이다.
+ */
+export function isValidationFailed(error: unknown): boolean {
+  return isApiError(error) && error.status === 400 && error.code === 'VALIDATION_FAILED';
+}

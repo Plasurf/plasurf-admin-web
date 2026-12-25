@@ -1,4 +1,5 @@
 /** 장소 카테고리·레이블. design/api/admin.md#장소와-분류-관리 */
+import { hasUnstorableChar, INVALID_CHARACTER, normalizeOptionalText, normalizeText, textLength } from './text';
 
 export interface AdminCategory {
   code: string;
@@ -87,3 +88,31 @@ export const CATEGORY_ICON_CODES = [
   'map-pin',
 ] as const;
 export type CategoryIconCode = (typeof CATEGORY_ICON_CODES)[number];
+
+export type TaxonomyNameProblem = 'INVALID_FORMAT' | 'REQUIRED' | 'TOO_LONG';
+
+/**
+ * 분류 이름 검사 (design/api/admin.md#분류-이름과-활성-여부). 폼과 mock이 같이 쓴다.
+ * 저장할 수 없는 문자는 INVALID_FORMAT, 앞뒤 공백 제거·NFC 정규화 후 비면 REQUIRED, 50자를 넘으면 TOO_LONG.
+ */
+export function taxonomyNameProblem(name: string): TaxonomyNameProblem | null {
+  if (hasUnstorableChar(name)) return 'INVALID_FORMAT';
+  const normalized = normalizeText(name);
+  if (normalized === '') return 'REQUIRED';
+  if (textLength(normalized) > TAXONOMY_NAME_MAX_LENGTH) return 'TOO_LONG';
+  return null;
+}
+
+export type TaxonomyDescriptionProblem = typeof INVALID_CHARACTER | 'TOO_LONG';
+
+/**
+ * 분류 설명 검사 (design/api/admin.md#분류-설명과-레이블-타입). 선택 입력이라 비어 있어도 된다.
+ * 저장할 수 없는 문자의 코드는 계약에 없어 INVALID_CHARACTER(가정), 정규화 후 500자를 넘으면 TOO_LONG.
+ */
+export function taxonomyDescriptionProblem(description: string | null): TaxonomyDescriptionProblem | null {
+  if (description === null) return null;
+  if (hasUnstorableChar(description)) return INVALID_CHARACTER;
+  const normalized = normalizeOptionalText(description);
+  if (normalized !== null && textLength(normalized) > TAXONOMY_DESCRIPTION_MAX_LENGTH) return 'TOO_LONG';
+  return null;
+}

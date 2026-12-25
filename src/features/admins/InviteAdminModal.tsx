@@ -7,11 +7,11 @@ import { Alert, Button, Group, Modal, MultiSelect, Stack, Text, TextInput } from
 import { notifications } from '@mantine/notifications';
 import { IconAlertCircle, IconInfoCircle } from '@tabler/icons-react';
 import { useClients } from '../../clients/ClientProvider';
-import { isApiError } from '../../clients/errors';
+import { isApiError, isValidationFailed } from '../../clients/errors';
+import { emailSchema } from '../../lib/emailSchema';
 import { applyServerFieldErrors } from '../../components/formErrors';
 import { ROLE_INFO } from '../../domain/admin';
 import {
-  EMAIL_PATTERN,
   GRANTABLE_ROLES,
   normalizeEmail,
   type AdminAccountSummary,
@@ -21,7 +21,7 @@ import { AdminStatusBadge } from './AdminStatus';
 import { useInviteAdmin } from './queries';
 
 const schema = z.object({
-  email: z.string().refine((v) => EMAIL_PATTERN.test(normalizeEmail(v)), '이메일 형식을 확인해 주세요.'),
+  email: emailSchema,
   // 역할 없이 초대할 수 없다(400 ADMIN_INVALID).
   roleCodes: z.array(z.enum(GRANTABLE_ROLES)).min(1, '역할을 하나 이상 골라 주세요.'),
 });
@@ -71,7 +71,7 @@ export function InviteAdminModal({
         },
         onError: async (error, variables) => {
           // 이메일 형식 오류는 fieldErrors 없는 400 VALIDATION_FAILED로 온다. 코드로 알아보고 이메일 칸에 표시한다.
-          if (isEmailFormatError(error)) {
+          if (isValidationFailed(error)) {
             form.setError('email', { message: '이메일 형식을 확인해 주세요.' }, { shouldFocus: true });
             return;
           }
@@ -105,7 +105,7 @@ export function InviteAdminModal({
   const showGenericError =
     !!invite.error &&
     !lookup &&
-    !isEmailFormatError(invite.error) &&
+    !isValidationFailed(invite.error) &&
     !(isApiError(invite.error) && invite.error.fieldErrors.length > 0);
 
   return (
@@ -206,9 +206,4 @@ function LookupNotice({ lookup, onOpen }: { lookup: Lookup; onOpen: (adminId: st
       </Stack>
     </Alert>
   );
-}
-
-/** 초대 요청의 400 VALIDATION_FAILED. 화면이 이메일 형식을 먼저 검사하므로 남는 경우는 서버의 이메일 형식 판정이다. */
-function isEmailFormatError(error: unknown): boolean {
-  return isApiError(error) && error.status === 400 && error.code === 'VALIDATION_FAILED';
 }

@@ -28,7 +28,7 @@ import {
 } from '../clients/mock/mockBackend';
 import { sessionQueryKey, useSession } from '../features/auth/session';
 import type { ReportTargetType } from '../domain/moderation';
-import { adminKeys } from '../features/admins/queries';
+import { adminKeys } from '../lib/queryKeys';
 import { endSession, startSession } from '../features/auth/sessionActions';
 
 /**

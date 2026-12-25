@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { useMutation } from '@tanstack/react-query';
 import { Anchor, Button, Stack, Text, TextInput } from '@mantine/core';
 import { useClients } from '../../clients/ClientProvider';
-import { isApiError } from '../../clients/errors';
+import { isApiError, isValidationFailed } from '../../clients/errors';
+import { emailSchema } from '../../lib/emailSchema';
 import { RequestId } from '../../components/QueryStates';
 import { AuthLayout } from './AuthLayout';
 import { AuthNotice, genericErrorMessage } from './AuthNotice';
@@ -13,7 +14,7 @@ import { TokenPasswordPage } from './TokenPasswordPage';
 import { formatSeconds, useRetryCountdown } from './useRetryCountdown';
 
 const requestSchema = z.object({
-  email: z.string().trim().min(1, '이메일을 입력해 주세요.').pipe(z.email('이메일 형식을 확인해 주세요.')),
+  email: emailSchema,
 });
 type RequestValues = z.output<typeof requestSchema>;
 
@@ -31,12 +32,12 @@ export function PasswordResetRequestPage() {
       // 접속 출처 한도(직전 60분 10회)를 넘으면 429와 Retry-After가 온다.
       if (isApiError(error) && error.status === 429) retry.start(error.retryAfterSeconds ?? 60);
       // 화면 검사를 통과했어도 서버가 이메일 형식을 거절하면(400 VALIDATION_FAILED) 입력란에 알린다.
-      if (isInvalidEmail(error))
+      if (isValidationFailed(error))
         form.setError('email', { message: '이메일 형식을 확인해 주세요.' }, { shouldFocus: true });
     },
   });
   const limited = isApiError(mutation.error) && mutation.error.status === 429;
-  const showGenericError = mutation.isError && !isInvalidEmail(mutation.error);
+  const showGenericError = mutation.isError && !isValidationFailed(mutation.error);
 
   if (mutation.isSuccess) {
     return (
@@ -96,10 +97,6 @@ export function PasswordResetRequestPage() {
       </form>
     </AuthLayout>
   );
-}
-
-function isInvalidEmail(error: unknown): boolean {
-  return isApiError(error) && error.status === 400 && error.code === 'VALIDATION_FAILED';
 }
 
 export function PasswordResetConfirmPage() {
