@@ -1,4 +1,4 @@
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { Box, Button, SimpleGrid, Stack, Text } from '@mantine/core';
 import { IconGavel } from '@tabler/icons-react';
 import { PageHeader } from '../../components/PageHeader';
@@ -12,7 +12,6 @@ import { activeRestrictionOf, useReport, useReportCounts, useSnapshot, useTarget
 import { TargetTitle } from './targetTitle';
 import { RetentionLabel } from './Retention';
 import { TargetCard } from './TargetCard';
-import { Link } from 'react-router';
 
 /** 신고 내용: 한 접수의 사유·설명과 신고 당시 증빙, 이 신고를 근거로 한 조치 */
 export function ReportDetailPage() {
@@ -39,7 +38,14 @@ function ReportDetail({ report }: { report: NonNullable<ReturnType<typeof useRep
   const counts = useReportCounts(report.targetType, report.targetId);
   const snapshot = useSnapshot(report.snapshotId);
   const actions = useTargetActions(report.targetType, report.targetId);
-  const linkedActions = (actions.data ?? []).filter((a) => report.actionIds.includes(a.id));
+  // 게시글·리뷰 신고는 작성자 프로필 제한의 근거로도 연결될 수 있어, 신고 당시 소유 프로필의 조치도 함께 읽는다.
+  const viaOwner = report.targetType !== 'profile';
+  const ownerActions = useTargetActions('profile', report.ownerProfileIdAtReport, viaOwner);
+  const actionsPending = actions.isPending || (viaOwner && ownerActions.isPending);
+  const actionsError = actions.error ?? (viaOwner ? ownerActions.error : null);
+  const linkedActions = [...(actions.data ?? []), ...(viaOwner ? (ownerActions.data ?? []) : [])]
+    .filter((a) => report.actionIds.includes(a.id))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const canAct = hasPermission(admin.roleCodes, 'moderation:write');
 
   return (
@@ -123,14 +129,22 @@ function ReportDetail({ report }: { report: NonNullable<ReturnType<typeof useRep
         </Section>
 
         <Section title="이 신고를 근거로 한 조치">
-          {actions.isPending ? (
+          {actionsError ? (
+            <QueryError
+              error={actionsError}
+              onRetry={() => void (actions.refetch(), viaOwner && ownerActions.refetch())}
+            />
+          ) : actionsPending ? (
             <SectionLoader />
           ) : linkedActions.length === 0 ? (
             <Text size="sm" c="dimmed">
               아직 이 신고를 근거로 한 조치가 없습니다.
             </Text>
           ) : (
-            <ActionHistory actions={linkedActions} />
+            <ActionHistory
+              actions={linkedActions}
+              currentTarget={{ targetType: report.targetType, targetId: report.targetId }}
+            />
           )}
         </Section>
       </Stack>

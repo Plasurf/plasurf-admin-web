@@ -143,10 +143,11 @@ export function SnapshotView({ snapshot }: { snapshot: ReportSnapshot }) {
 /** 조치 이력. 최신 조치부터 */
 export function ActionHistory({
   actions,
-  highlightIds = [],
+  currentTarget,
 }: {
   actions: ModerationAction[];
-  highlightIds?: string[];
+  /** 지정하면 이 대상이 아닌 대상(예: 게시글 신고를 근거로 건 작성자 프로필 제한)의 조치에 대상 배지와 링크를 단다. */
+  currentTarget?: { targetType: ReportTargetType; targetId: string };
 }) {
   if (actions.length === 0) {
     return (
@@ -179,11 +180,19 @@ export function ActionHistory({
                     {formatDateTime(action.endedAt)} 종료
                   </Badge>
                 )}
-                {highlightIds.includes(action.id) && (
-                  <Badge color="brand" size="xs" variant="light">
-                    이 신고가 근거
-                  </Badge>
-                )}
+                {currentTarget &&
+                  (action.targetType !== currentTarget.targetType || action.targetId !== currentTarget.targetId) && (
+                    <Badge
+                      component={Link}
+                      to={targetPath(action.targetType, action.targetId)}
+                      color="gray"
+                      size="xs"
+                      variant="outline"
+                      style={{ cursor: 'pointer' }}
+                    >
+                      {REPORT_TARGET_LABELS[action.targetType]} 조치
+                    </Badge>
+                  )}
               </Group>
             }
           >

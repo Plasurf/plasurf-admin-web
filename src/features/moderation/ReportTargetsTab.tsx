@@ -52,7 +52,8 @@ export function ReportTargetsTab() {
           w={150}
           size="sm"
           aria-label="제한 상태"
-          value={status ?? 'all'}
+          // 주소에 알 수 없는 값이 있으면 전체로 보여준다(조회도 전체로 한다).
+          value={status === 'restricted' || status === 'unrestricted' ? status : 'all'}
           onChange={(value) => setFilter('status', value)}
           allowDeselect={false}
           data={[
