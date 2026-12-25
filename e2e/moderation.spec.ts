@@ -78,3 +78,13 @@ test('목록에서 들어가면 조회 시점의 미리보기로 제목을 보�
   await expect(page.getByRole('heading', { name: /@daily\.deal · 오늘의특가/ })).toBeVisible();
   await expect(page.getByText('제목은 가장 최근 신고 당시 내용 기준입니다.')).toHaveCount(0);
 });
+
+test('신고 증빙 사진은 열람 경로를 따라가 이미지로 보인다', async ({ page }) => {
+  await login(page, '/reports/targets/review/32000000-0000-4000-8000-000000000002');
+  const photos = page.getByRole('img', { name: /증빙 사진 \d/ });
+  await expect(photos).toHaveCount(2);
+  for (const photo of await photos.all()) {
+    await expect(photo).toHaveJSProperty('complete', true);
+    expect(await photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  }
+});

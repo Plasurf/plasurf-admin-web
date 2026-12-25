@@ -36,6 +36,14 @@ function withRequestIds(clients: AdminClients): AdminClients {
   ) as unknown as AdminClients;
 }
 
+/** accessPath(/report-snapshots/{snapshotId}/photos/{photoId})를 가짜 서버의 사진 열람으로 따라간다. */
+async function followMockPhotoPath(moderation: MockBackend['moderation'], accessPath: string) {
+  const match = /^\/report-snapshots\/([^/]+)\/photos\/([^/]+)$/.exec(accessPath);
+  if (!match) throw new Error(`알 수 없는 증빙 사진 경로: ${accessPath}`);
+  const { location } = await moderation.getSnapshotPhoto(match[1]!, match[2]!);
+  return location;
+}
+
 export function createMockClients(backend: MockBackend): AdminClients {
   const { auth, adminAccounts, places, taxonomy, moderation } = backend;
   return withRequestIds({
@@ -78,7 +86,17 @@ export function createMockClients(backend: MockBackend): AdminClients {
       listReports: (params) => moderation.listReports(params),
       getReport: (reportId) => moderation.getReport(reportId),
       getReportCounts: (type, id) => moderation.getReportCounts(type, id),
-      getSnapshot: (snapshotId) => moderation.getSnapshot(snapshotId),
+      // HTTP 어댑터는 관리 API 기본 주소(/api/v1 포함) 뒤에 accessPath를 붙여 url로 준다(브라우저가 302를 따라간다).
+      // mock은 HTTP 경로가 없으므로 같은 경로를 가짜 서버의 사진 열람으로 풀어 Location의 이미지 주소를 쓴다.
+      getSnapshot: async (snapshotId) => {
+        const { photos, ...snapshot } = await moderation.getSnapshot(snapshotId);
+        return {
+          ...snapshot,
+          photos: await Promise.all(
+            photos.map(async ({ id, accessPath }) => ({ id, url: await followMockPhotoPath(moderation, accessPath) })),
+          ),
+        };
+      },
       listActions: (params) => moderation.listActions(params),
       createAction: (input) => moderation.createAction(input),
     },

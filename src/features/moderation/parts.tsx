@@ -132,7 +132,7 @@ export function SnapshotView({ snapshot }: { snapshot: ReportSnapshot }) {
       {snapshot.photos.length > 0 && (
         <SimpleGrid cols={{ base: 3, sm: 5 }} spacing="xs">
           {snapshot.photos.map((photo, index) => (
-            <Image key={photo.id} src={photo.accessPath} alt={`증빙 사진 ${index + 1}`} radius="sm" />
+            <Image key={photo.id} src={photo.url} alt={`증빙 사진 ${index + 1}`} radius="sm" />
           ))}
         </SimpleGrid>
       )}

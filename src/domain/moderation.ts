@@ -47,9 +47,9 @@ export interface ReportSummaryCounts {
 }
 
 export type SnapshotContent =
-  | { username: string | null; nickname: string | null; bio: string | null }
-  | { placeId: string | null; text: string | null }
-  | { placeId: string | null; rating: number | null; text: string | null };
+  | { username: string; nickname: string | null; bio: string | null }
+  | { placeId: string; text: string | null }
+  | { placeId: string; rating: number | null; text: string | null };
 
 export interface ReportSnapshot {
   id: string;
@@ -58,8 +58,13 @@ export interface ReportSnapshot {
   version: string;
   capturedAt: string;
   content: SnapshotContent;
-  /** accessPath는 관리자 API 경로(302 → 최대 2분 서명 URL). 화면은 img src로 그대로 쓴다. */
-  photos: { id: string; accessPath: string }[];
+  /**
+   * 신고 당시 표시 순서의 증빙 사진. url은 어댑터가 만든 이미지 주소로, 화면은 img src로 그대로 쓴다.
+   * API 응답의 accessPath(/report-snapshots/{snapshotId}/photos/{photoId})는 상대 경로라서,
+   * HTTP 어댑터가 관리 API 기본 주소(/api/v1 포함) 뒤에 붙여 url을 만든다. 그 주소는 302로 최대 2분 서명 URL에 연결된다.
+   * (design/api/admin.md#신고-증빙-조회)
+   */
+  photos: { id: string; url: string }[];
 }
 
 export type ModerationActionType = 'restrictVisibility' | 'releaseVisibility';
