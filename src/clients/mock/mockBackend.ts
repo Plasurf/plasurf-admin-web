@@ -2,7 +2,7 @@ import type { ReportTargetType } from '../../domain/moderation';
 import { createAdminsApi } from './adminsApi';
 import { createAuthApi, hasDueInvitations, seedAuthState, settleInvitations } from './authApi';
 import { SEED_CATEGORIES, SEED_LABELS, seedPlaces } from './catalogSeed';
-import { createModerationApi } from './moderationApi';
+import { createModerationApi, findActiveRestriction } from './moderationApi';
 import { seedModeration } from './moderationSeed';
 import { createPlacesApi, type ImageProcessor } from './placesApi';
 import { createMockStore, type MockFailureMode, type MockState, type MockStoreOptions } from './store';
@@ -93,13 +93,7 @@ export function createMockBackend({
         store.update((draft) => {
           const owner = draft.admins.find((a) => a.roleCodes.includes('OWNER'))!;
           const at = new Date().toISOString();
-          const active = draft.moderationActions.find(
-            (a) =>
-              a.targetType === targetType &&
-              a.targetId === targetId &&
-              a.actionType === 'restrictVisibility' &&
-              !a.endedAt,
-          );
+          const active = findActiveRestriction(draft, targetType, targetId);
           if (active) active.endedAt = at;
           draft.moderationActions.push({
             id: crypto.randomUUID(),

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useClients } from '../../clients/ClientProvider';
 import type { DashboardSummary } from '../../domain/moderation';
+import { homeKeys } from '../../lib/queryKeys';
 
 /**
  * 홈 요약 숫자. GET /dashboard/summary 한 번으로 받고 화면마다 필요한 값만 고른다.
@@ -8,7 +9,7 @@ import type { DashboardSummary } from '../../domain/moderation';
  */
 function useDashboardSummary<T>(enabled: boolean, select: (summary: DashboardSummary) => T) {
   const { dashboard } = useClients();
-  return useQuery({ queryKey: ['home', 'summary'], queryFn: () => dashboard.getSummary(), enabled, select });
+  return useQuery({ queryKey: homeKeys.summary, queryFn: () => dashboard.getSummary(), enabled, select });
 }
 
 export function useUnrestrictedTargetCount(enabled: boolean) {
@@ -27,7 +28,7 @@ export function useTemporarilyClosedPlaceCount(enabled: boolean) {
 export function useRecentReportTargets(enabled: boolean) {
   const { moderation } = useClients();
   return useQuery({
-    queryKey: ['home', 'recentTargets'],
+    queryKey: homeKeys.recentTargets,
     queryFn: async () => (await moderation.listTargets({ limit: 5 })).items,
     enabled,
   });

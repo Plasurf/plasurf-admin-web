@@ -1,13 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useClients } from '../../clients/ClientProvider';
 import { fetchAllPages } from '../../lib/fetchAllPages';
+import { placeKeys, taxonomyKeys } from '../../lib/queryKeys';
 import type { CategoryCreate, CategoryUpdate, LabelCreate, LabelUpdate } from '../../domain/taxonomy';
-
-export const taxonomyKeys = {
-  all: ['taxonomy'] as const,
-  categories: ['taxonomy', 'categories'] as const,
-  labels: ['taxonomy', 'labels'] as const,
-};
 
 export function useCategories() {
   const { taxonomy } = useClients();
@@ -28,7 +23,7 @@ function useInvalidateTaxonomy() {
   return () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: taxonomyKeys.all }),
-      queryClient.invalidateQueries({ queryKey: ['places'] }),
+      queryClient.invalidateQueries({ queryKey: placeKeys.all }),
     ]);
 }
 

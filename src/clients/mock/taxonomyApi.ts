@@ -1,16 +1,10 @@
-import {
-  hasUnstorableChar,
-  INVALID_CHARACTER,
-  normalizeOptionalText,
-  normalizeText,
-  textLength,
-} from '../../domain/text';
+import { INVALID_CHARACTER, normalizeOptionalText, normalizeText } from '../../domain/text';
 import {
   CATEGORY_ICON_CODES,
   LABEL_TYPES,
   TAXONOMY_CODE_PATTERN,
-  TAXONOMY_DESCRIPTION_MAX_LENGTH,
-  TAXONOMY_NAME_MAX_LENGTH,
+  taxonomyDescriptionProblem,
+  taxonomyNameProblem,
   type AdminCategory,
   type AdminLabel,
   type CategoryCreate,
@@ -66,15 +60,9 @@ function toLabel(record: MockLabelRecord, state: MockState): AdminLabel {
 function checkDescription(value: unknown, errors: ApiFieldError[]): string | null | undefined {
   if (value === undefined) return undefined;
   if (value !== null && typeof value !== 'string') throw validationFailed();
-  if (hasUnstorableChar(value)) {
-    errors.push({ field: 'description', code: INVALID_CHARACTER });
-    return undefined;
-  }
-  const normalized = normalizeOptionalText(value);
-  if (normalized !== null && textLength(normalized) > TAXONOMY_DESCRIPTION_MAX_LENGTH) {
-    errors.push({ field: 'description', code: 'TOO_LONG' });
-  }
-  return normalized;
+  const problem = taxonomyDescriptionProblem(value);
+  if (problem) errors.push({ field: 'description', code: problem });
+  return problem === INVALID_CHARACTER ? undefined : normalizeOptionalText(value);
 }
 
 /** 레이블 타입: 등록에서 생략하거나 문자열이 아니면 VALIDATION_FAILED, 허용 목록 밖이면 type UNSUPPORTED_VALUE */
@@ -94,10 +82,8 @@ function checkNameAndActive(input: { name?: unknown; active?: unknown }, errors:
   if ((creating || input.name !== undefined) && typeof input.name !== 'string') throw validationFailed();
   if (input.active !== undefined && typeof input.active !== 'boolean') throw validationFailed();
   if (typeof input.name !== 'string') return;
-  const name = normalizeText(input.name);
-  if (hasUnstorableChar(input.name)) errors.push({ field: 'name', code: 'INVALID_FORMAT' });
-  else if (name === '') errors.push({ field: 'name', code: 'REQUIRED' });
-  else if (textLength(name) > TAXONOMY_NAME_MAX_LENGTH) errors.push({ field: 'name', code: 'TOO_LONG' });
+  const problem = taxonomyNameProblem(input.name);
+  if (problem) errors.push({ field: 'name', code: problem });
 }
 
 /**

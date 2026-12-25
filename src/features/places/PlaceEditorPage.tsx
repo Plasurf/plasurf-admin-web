@@ -54,7 +54,8 @@ import {
 } from './placeForm';
 import { ConflictPanel } from './ConflictPanel';
 import { analyzeConflict, mergeValues } from './placeConflict';
-import { placeKeys, useCreatePlace, usePlace, useUpdatePlace } from './queries';
+import { placeKeys } from '../../lib/queryKeys';
+import { useCreatePlace, usePlace, useUpdatePlace } from './queries';
 
 export function PlaceNewPage() {
   return <PlaceEditor initial={null} />;

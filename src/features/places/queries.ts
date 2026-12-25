@@ -1,12 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useClients } from '../../clients/ClientProvider';
 import type { AdminPlace, PlaceSearchParams, PlaceWrite } from '../../domain/place';
-
-export const placeKeys = {
-  all: ['places'] as const,
-  search: (params: PlaceSearchParams) => ['places', 'search', params] as const,
-  detail: (placeId: string) => ['places', 'detail', placeId] as const,
-};
+import { homeKeys, placeKeys, taxonomyKeys } from '../../lib/queryKeys';
 
 export function usePlaceSearch(params: PlaceSearchParams) {
   const { places } = useClients();
@@ -27,9 +22,10 @@ function useOnPlaceSaved() {
   const queryClient = useQueryClient();
   return (saved: AdminPlace) => {
     queryClient.setQueryData(placeKeys.detail(saved.place.id), saved);
-    // 검색 결과와 분류별 사용 장소 수가 바뀔 수 있다.
-    void queryClient.invalidateQueries({ queryKey: ['places', 'search'] });
-    void queryClient.invalidateQueries({ queryKey: ['taxonomy'] });
+    // 검색 결과, 분류별 사용 장소 수, 홈의 휴업 장소 수가 바뀔 수 있다.
+    void queryClient.invalidateQueries({ queryKey: placeKeys.searches });
+    void queryClient.invalidateQueries({ queryKey: taxonomyKeys.all });
+    void queryClient.invalidateQueries({ queryKey: homeKeys.all });
   };
 }
 

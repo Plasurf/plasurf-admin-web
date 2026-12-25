@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Anchor, Button, PasswordInput, Stack, TextInput } from '@mantine/core';
 import { useClients } from '../../clients/ClientProvider';
 import { isApiError } from '../../clients/errors';
+import { emailSchema } from '../../lib/emailSchema';
 import type { LoginInput } from '../../clients/ports';
 import { FullPageLoader } from '../../components/FullPageStates';
 import { AuthLayout } from './AuthLayout';
@@ -21,7 +22,7 @@ import { startSession } from './sessionActions';
  * 비밀번호의 앞뒤 공백도 그대로 보낸다.
  */
 const loginSchema = z.object({
-  email: z.string().trim().min(1, '이메일을 입력해 주세요.').pipe(z.email('이메일 형식을 확인해 주세요.')),
+  email: emailSchema,
   password: z.string().min(1, '비밀번호를 입력해 주세요.'),
 });
 

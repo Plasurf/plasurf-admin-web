@@ -36,14 +36,14 @@ const TOKEN_TTL_MS: Record<MockTokenPurpose, number> = {
  * 15분 집계 구간 안에 기준 횟수만큼 실패하면 차단한다. 반복 차단마다 대기시간을 두 배로 늘린다.
  */
 const MINUTE = 60_000;
-export const LOGIN_THROTTLE_RULES = {
+const LOGIN_THROTTLE_RULES = {
   account: { limit: 5, windowMs: 15 * MINUTE, firstBlockMs: 5 * MINUTE, maxBlockMs: 30 * MINUTE },
   source: { limit: 20, windowMs: 15 * MINUTE, firstBlockMs: 15 * MINUTE, maxBlockMs: 60 * MINUTE },
 } as const;
 const THROTTLE_ROW_TTL_MS = 24 * 60 * MINUTE;
 /** mock은 브라우저 하나를 접속 출처 하나로 본다. */
-export const SOURCE_THROTTLE_KEY = 'source';
-export const accountThrottleKey = (email: string) => `account:${email}`;
+const SOURCE_THROTTLE_KEY = 'source';
+const accountThrottleKey = (email: string) => `account:${email}`;
 
 /** 만료된 행은 없는 것으로 본다. */
 function liveThrottle(row: MockLoginThrottle | undefined, at: number): MockLoginThrottle | undefined {
@@ -77,8 +77,15 @@ const OWNER_ID = '00000000-0000-4000-8000-000000000001';
 const SUPER_ID = '00000000-0000-4000-8000-000000000002';
 const INVITED_ID = '00000000-0000-4000-8000-000000000003';
 
-export function isUnused(token: MockTokenRecord) {
+function isUnused(token: MockTokenRecord) {
   return !token.consumedAt && !token.revokedAt;
+}
+
+const toIso = (ms: number) => new Date(ms).toISOString();
+
+/** 조건에 맞는 미사용(소비·폐기 전) 링크를 at 시각으로 폐기한다. */
+function revokeUnusedTokens(draft: MockState, at: number, match: (token: MockTokenRecord) => boolean) {
+  for (const token of draft.tokens) if (isUnused(token) && match(token)) token.revokedAt = toIso(at);
 }
 
 /**
@@ -97,34 +104,34 @@ export function issueToken(
 ): boolean {
   const admin = draft.admins.find((a) => a.id === adminId);
   if (!admin) return false;
-  const iso = (ms: number) => new Date(ms).toISOString();
   const invitation = purpose === 'INVITATION';
   if (invitation) settleInvitations(draft, now);
-  for (const token of draft.tokens) {
-    if (token.adminId !== adminId || token.purpose !== purpose || !isUnused(token)) continue;
-    if (!invitation || !token.activatedAt) token.revokedAt = iso(now);
-  }
+  revokeUnusedTokens(
+    draft,
+    now,
+    (t) => t.adminId === adminId && t.purpose === purpose && (!invitation || !t.activatedAt),
+  );
   // 발송 서비스의 접수 결과는 조금 뒤에 확정된다. 확인 시한 안에 답이 없으면 unknown.
   const outcome = draft.emailDeliveryOutcome;
-  const resolveAt = iso(now + DELIVERY_RESOLVE_MS[outcome]);
+  const resolveAt = toIso(now + DELIVERY_RESOLVE_MS[outcome]);
   const token: MockTokenRecord = {
     id: crypto.randomUUID(),
     token: crypto.randomUUID().replaceAll('-', ''),
     adminId,
     purpose,
     issuedByAdminId,
-    issuedAt: iso(now),
-    expiresAt: invitation ? null : iso(now + TOKEN_TTL_MS[purpose]),
-    activatedAt: invitation ? null : iso(now),
+    issuedAt: toIso(now),
+    expiresAt: invitation ? null : toIso(now + TOKEN_TTL_MS[purpose]),
+    activatedAt: invitation ? null : toIso(now),
     ...(invitation && { delivery: { outcome, resolveAt, settled: false } }),
     consumedAt: null,
     revokedAt: null,
   };
   draft.tokens.push(token);
-  if (invitation) admin.invitationDelivery = { requestedAt: iso(now), outcome, resolveAt };
+  if (invitation) admin.invitationDelivery = { requestedAt: toIso(now), outcome, resolveAt };
   // 발송이 실패하면 메일이 나가지 않는다. 확인 불가(unknown)는 메일이 나갔을 수도 있지만 링크는 활성화되지 않는다.
   if (outcome === 'failed') return false;
-  draft.outbox.push({ id: crypto.randomUUID(), to: admin.email, tokenId: token.id, sentAt: iso(now) });
+  draft.outbox.push({ id: crypto.randomUUID(), to: admin.email, tokenId: token.id, sentAt: toIso(now) });
   return true;
 }
 
@@ -141,7 +148,6 @@ export function hasDueInvitations(state: MockState, now: number): boolean {
 }
 
 export function settleInvitations(draft: MockState, now: number): boolean {
-  const iso = (ms: number) => new Date(ms).toISOString();
   const due = draft.tokens
     .filter((t) => t.delivery && !t.delivery.settled && Date.parse(t.delivery.resolveAt) <= now)
     .sort((a, b) => a.delivery!.resolveAt.localeCompare(b.delivery!.resolveAt));
@@ -155,13 +161,9 @@ export function settleInvitations(draft: MockState, now: number): boolean {
       if (!issuer || !hasPermission(issuer.roleCodes, 'admins:manage')) continue;
     }
     const at = Date.parse(token.delivery!.resolveAt);
-    for (const other of draft.tokens) {
-      if (other.adminId === token.adminId && other.purpose === 'INVITATION' && other.activatedAt && isUnused(other)) {
-        other.revokedAt = iso(at);
-      }
-    }
-    token.activatedAt = iso(at);
-    token.expiresAt = iso(at + TOKEN_TTL_MS.INVITATION);
+    revokeUnusedTokens(draft, at, (t) => t.adminId === token.adminId && t.purpose === 'INVITATION' && !!t.activatedAt);
+    token.activatedAt = toIso(at);
+    token.expiresAt = toIso(at + TOKEN_TTL_MS.INVITATION);
   }
   return due.length > 0;
 }
@@ -236,11 +238,7 @@ export function applyRoleChange(
   }
   admin.roleCodes = roleCodes;
   if (hasPermission(roleCodes, 'admins:manage')) return;
-  for (const token of draft.tokens) {
-    if (token.purpose === 'INVITATION' && token.issuedByAdminId === adminId && isUnused(token)) {
-      token.revokedAt = new Date(now).toISOString();
-    }
-  }
+  revokeUnusedTokens(draft, now, (t) => t.purpose === 'INVITATION' && t.issuedByAdminId === adminId);
 }
 
 export function seedAuthState(
@@ -402,7 +400,7 @@ export function createAuthApi(store: MockStore) {
     async login(input: { email: string; password: string }): Promise<AdminSession> {
       await store.respond();
       const state = store.getState();
-      const email = input.email.trim().toLowerCase();
+      const email = normalizeEmail(input.email);
       const at = now();
       const accountKey = accountThrottleKey(email);
       const keys = [accountKey, SOURCE_THROTTLE_KEY];
@@ -547,11 +545,7 @@ export function createAuthApi(store: MockStore) {
         target.activatedAt = iso();
         draft.tokens.find((t) => t.id === token.id)!.consumedAt = iso();
         // 다른 미사용 초대 링크(접수 대기 중인 시도 포함)는 함께 폐기한다.
-        for (const other of draft.tokens) {
-          if (other.adminId === admin.id && other.purpose === 'INVITATION' && isUnused(other)) {
-            other.revokedAt = iso();
-          }
-        }
+        revokeUnusedTokens(draft, now(), (t) => t.adminId === admin.id && t.purpose === 'INVITATION');
       });
     },
   };

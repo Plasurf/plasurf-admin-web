@@ -7,16 +7,7 @@ import type {
   ReportTargetType,
 } from '../../domain/moderation';
 import { fetchAllPages } from '../../lib/fetchAllPages';
-
-export const moderationKeys = {
-  all: ['moderation'] as const,
-  targets: (params: object) => ['moderation', 'targets', params] as const,
-  reports: (params: ReportListParams) => ['moderation', 'reports', params] as const,
-  report: (id: string) => ['moderation', 'report', id] as const,
-  counts: (type: ReportTargetType, id: string) => ['moderation', 'counts', type, id] as const,
-  snapshot: (id: string) => ['moderation', 'snapshot', id] as const,
-  actions: (params: object) => ['moderation', 'actions', params] as const,
-};
+import { homeKeys, moderationKeys } from '../../lib/queryKeys';
 
 export function useReportTargets(params: { targetType?: ReportTargetType; restricted?: boolean }) {
   const { moderation } = useClients();
@@ -97,7 +88,11 @@ export function useCreateAction() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateModerationActionInput) => moderation.createAction(input),
-    // 성공·실패(409 충돌) 모두 최신 상태를 다시 읽는다.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: moderationKeys.all }),
+    // 성공·실패(409 충돌) 모두 최신 상태를 다시 읽는다. 홈의 신고·제한 수도 바뀐다.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: moderationKeys.all }),
+        queryClient.invalidateQueries({ queryKey: homeKeys.all }),
+      ]),
   });
 }

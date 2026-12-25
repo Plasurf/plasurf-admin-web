@@ -3,17 +3,11 @@ import { useClients } from '../../clients/ClientProvider';
 import type { RoleCode } from '../../domain/admin';
 import type { InviteAdminInput } from '../../domain/adminAccounts';
 import { fetchAllPages } from '../../lib/fetchAllPages';
+import { adminKeys } from '../../lib/queryKeys';
 import { sessionQueryKey } from '../auth/session';
 
 /** 초대 메일 접수 결과를 기다리는 동안 다시 읽는 간격 */
 const DELIVERY_POLL_MS = 1500;
-
-export const adminKeys = {
-  all: ['admins'] as const,
-  list: ['admins', 'list'] as const,
-  detail: (adminId: string) => ['admins', 'detail', adminId] as const,
-  roleHistory: (adminId: string) => ['admins', 'roleHistory', adminId] as const,
-};
 
 export function useAdminAccounts(enabled = true) {
   const { adminAccounts } = useClients();
