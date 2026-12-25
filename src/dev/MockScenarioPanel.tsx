@@ -27,7 +27,8 @@ import {
   type MockFailureMode,
 } from '../clients/mock/mockBackend';
 import { sessionQueryKey, useSession } from '../features/auth/session';
-import { clearSessionEnd } from '../features/auth/sessionEnd';
+import { adminKeys } from '../features/admins/queries';
+import { endSession, startSession } from '../features/auth/sessionActions';
 
 /**
  * mock 모드 전용 개발 패널. 역할 조합·장애·세션 만료를 바꿔 정책 동작을 확인한다.
@@ -44,12 +45,13 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
   const session = useSession().data;
 
   const refreshSession = () => queryClient.invalidateQueries({ queryKey: sessionQueryKey });
+  // 패널에서 계정을 바꾸면 관리자 화면도 최신 상태로 다시 읽는다.
+  const refreshAdmins = () => queryClient.invalidateQueries({ queryKey: adminKeys.all });
 
   const quickLogin = async (email: string) => {
     try {
       const next = await auth.login({ email, password: MOCK_PASSWORD });
-      clearSessionEnd();
-      queryClient.setQueryData(sessionQueryKey, next);
+      startSession(queryClient, next);
       setOpened(false);
     } catch (error) {
       notifications.show({ color: 'red', message: `빠른 로그인 실패: ${(error as Error).message}` });
@@ -132,7 +134,10 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
                       <Button
                         size="compact-xs"
                         variant="subtle"
-                        onClick={() => backend.dev.reissueInvitation(admin.id)}
+                        onClick={() => {
+                          backend.dev.reissueInvitation(admin.id);
+                          void refreshAdmins();
+                        }}
                       >
                         초대 링크 재발급
                       </Button>
@@ -150,6 +155,7 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
                     onChange={(event) => {
                       backend.dev.setRole(admin.id, 'SUPERADMIN', event.currentTarget.checked);
                       void refreshSession();
+                      void refreshAdmins();
                     }}
                   />
                 </Group>
@@ -281,7 +287,8 @@ export function MockScenarioPanel({ backend }: { backend: MockBackend }) {
             variant="subtle"
             onClick={() => {
               backend.dev.reset();
-              void refreshSession();
+              // 초기화로 세션도 사라진다. 만료가 아니므로 안내 없이 로그인 화면으로 보낸다.
+              endSession(queryClient, 'logout');
             }}
           >
             Mock 데이터 초기화

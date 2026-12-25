@@ -91,6 +91,30 @@ describe('mock 관리자 인증', () => {
     expect((await failure(backend.auth.getMe())).status).toBe(401);
   });
 
+  it('새로 로그인하면 이 브라우저의 이전 세션(다른 계정 포함)을 폐기한다', async () => {
+    const backend = createMockBackend();
+    await backend.auth.login({ email: 'super@plasurf.test', password: MOCK_PASSWORD });
+    const first = backend.getState().currentSessionId;
+    await backend.auth.login({ email: 'owner@plasurf.test', password: MOCK_PASSWORD });
+    const sessions = backend.getState().sessions;
+    expect(sessions.find((s) => s.id === first)?.revokedAt).not.toBeNull();
+    expect(sessions.find((s) => s.id === backend.getState().currentSessionId)?.revokedAt).toBeNull();
+  });
+
+  it('요청마다 반영하는 초대 발송 확정은 이전 상태 객체를 바꾸지 않는다', async () => {
+    let now = Date.now();
+    const backend = createMockBackend({ now: () => now });
+    await backend.auth.login({ email: 'owner@plasurf.test', password: MOCK_PASSWORD });
+    await backend.adminAccounts.invite({ email: 'new@plasurf.test', roleCodes: ['SUPERADMIN'] });
+    const before = backend.getState();
+    const pendingBefore = JSON.stringify(before.tokens);
+    now += 10_000; // 발송 결과 확정 시한(최대 5초)이 지났다
+    await backend.auth.getMe();
+    expect(JSON.stringify(before.tokens)).toBe(pendingBefore);
+    expect(backend.getState()).not.toBe(before);
+    expect(backend.getState().tokens.filter((t) => t.delivery && !t.delivery.settled)).toHaveLength(0);
+  });
+
   it('장애 주입 시 503을 준다', async () => {
     const backend = createMockBackend();
     backend.dev.setFailureMode('unavailable');

@@ -56,20 +56,12 @@ function AdminDetail({ account }: { account: AdminAccountDetail }) {
 
   const runReissue = () =>
     reissue.mutate(account.id, {
-      onSuccess: ({ invitationDelivery }) =>
-        notifications.show(
-          invitationDelivery.status === 'failed'
-            ? {
-                color: 'amber',
-                message:
-                  '메일 발송이 실패해 새 링크를 활성화하지 않았습니다. 이메일 주소를 확인하고 다시 재발급해 주세요.',
-              }
-            : {
-                color: 'green',
-                message:
-                  '재발급을 요청했습니다. 메일 발송 접수가 확인되면 새 링크가 활성화되고 이전 링크는 폐기됩니다.',
-              },
-        ),
+      // 응답 시점의 발송 결과는 아직 정해지지 않았다(pending). 실패·확정은 상세 화면의 발송 상태가 보여준다.
+      onSuccess: () =>
+        notifications.show({
+          color: 'green',
+          message: '재발급을 요청했습니다. 메일 발송 접수가 확인되면 새 링크가 활성화되고 이전 링크는 폐기됩니다.',
+        }),
       // 409 ADMIN_NOT_INVITED: 그사이 계정이 활성화됐다. 재발급 후 상세를 다시 읽어 최신 상태를 보여준다.
       onError: (error) =>
         notifications.show(

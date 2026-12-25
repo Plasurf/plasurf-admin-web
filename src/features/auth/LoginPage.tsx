@@ -12,8 +12,8 @@ import { AuthLayout } from './AuthLayout';
 import { formatSeconds, useRetryCountdown } from './useRetryCountdown';
 import { AuthNotice, genericErrorMessage, type AuthNoticeTone } from './AuthNotice';
 import { safeNextPath } from './safeNextPath';
-import { sessionQueryKey, useSession } from './session';
-import { clearSessionEnd } from './sessionEnd';
+import { useSession } from './session';
+import { startSession } from './sessionActions';
 
 /**
  * 로그인에서는 비밀번호 길이(15~128자)를 검사하지 않는다.
@@ -67,9 +67,8 @@ function LoginForm({ reason, sessionCheckFailed }: { reason: LoginNoticeReason |
     mutationFn: (input: LoginInput) => auth.login(input),
     meta: { skipSessionExpiry: true },
     onSuccess: (session) => {
-      clearSessionEnd();
       // 세션이 채워지면 LoginPage가 다음 경로로 이동시킨다.
-      queryClient.setQueryData(sessionQueryKey, session);
+      startSession(queryClient, session);
     },
     onError: (error) => {
       if (isApiError(error) && error.status === 429) retry.start(error.retryAfterSeconds ?? 30);

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { MOCK_PASSWORD } from './helpers';
+import { MOCK_PASSWORD, login } from './helpers';
 
 test('로그인 전에는 로그인 화면으로 보내고, 로그인하면 원래 경로로 돌아온다', async ({ page }) => {
   await page.goto('/places');
@@ -24,4 +24,12 @@ test('로그아웃하면 안내 없이 로그인 화면으로 간다', async ({ 
   await page.getByRole('button', { name: 'owner@plasurf.test' }).click();
   await page.getByRole('menuitem', { name: '로그아웃' }).click();
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test('Mock 데이터 초기화는 만료 안내 없이 로그인 화면으로 보낸다', async ({ page }) => {
+  await login(page, '/places');
+  await page.getByRole('button', { name: 'Mock' }).click();
+  await page.getByRole('button', { name: 'Mock 데이터 초기화' }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByText('세션이 만료되었습니다')).toHaveCount(0);
 });
