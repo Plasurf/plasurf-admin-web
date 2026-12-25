@@ -33,5 +33,6 @@ export function toRoleEvents(assignments: AdminRoleAssignment[]): RoleEvent[] {
       });
     }
   }
-  return events.sort((x, y) => y.at.localeCompare(x.at) || (x.kind === 'revoke' ? -1 : 1));
+  // 서버 시각은 소수 자릿수가 일정하지 않아 문자열이 아니라 시각으로 비교한다.
+  return events.sort((x, y) => Date.parse(y.at) - Date.parse(x.at) || (x.kind === 'revoke' ? -1 : 1));
 }

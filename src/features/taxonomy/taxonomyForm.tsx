@@ -21,7 +21,11 @@ export const taxonomyBaseShape = {
  * 수정에서 바뀐 필드만 고른다. 이름은 정규화해 비교하되 보낼 때는 입력값 그대로 보내고(서버가 정규화한다),
  * 나머지는 보낼 값끼리 비교한다(설명은 toDescription을 거친 값, 비우면 null).
  */
-export function taxonomyChanges<T extends { name: string }>(next: T, original: T, keys: readonly (keyof T)[]) {
+export function taxonomyChanges<T extends { name: string }>(
+  next: T,
+  original: { [K in keyof T]: T[K] | null },
+  keys: readonly (keyof T)[],
+) {
   const changes: Partial<T> = {};
   for (const key of keys) {
     const same = key === 'name' ? normalizeText(next.name) === original.name : next[key] === original[key];

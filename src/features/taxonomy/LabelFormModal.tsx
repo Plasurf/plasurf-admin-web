@@ -29,7 +29,8 @@ export function LabelFormModal({ label, onClose }: { label: AdminLabel | null; o
       ? {
           code: label.code,
           name: label.name,
-          type: label.type,
+          // 타입이 없는 기존 레이블은 수정할 때 고르게 한다.
+          type: label.type ?? undefined,
           description: label.description ?? '',
           active: label.active,
         }

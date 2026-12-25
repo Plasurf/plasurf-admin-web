@@ -1,6 +1,5 @@
 import { Outlet, ScrollRestoration, createBrowserRouter } from 'react-router';
-import { mockBackend } from '../clients';
-import { MockScenarioPanel } from '../dev/MockScenarioPanel';
+import { useDevPanel } from '../clients/ClientProvider';
 import { InvitationAcceptPage } from '../features/auth/InvitationAcceptPage';
 import { PasswordResetConfirmPage, PasswordResetRequestPage } from '../features/auth/PasswordResetPages';
 import { LoginPage } from '../features/auth/LoginPage';
@@ -21,11 +20,12 @@ import { RequirePermission } from './RequirePermission';
 
 /** 모든 화면의 공통 뿌리. mock 모드면 개발 패널을 함께 띄운다. */
 function AppRoot() {
+  const DevPanel = useDevPanel();
   return (
     <>
       <ScrollRestoration />
       <Outlet />
-      {mockBackend && <MockScenarioPanel backend={mockBackend} />}
+      {DevPanel && <DevPanel />}
     </>
   );
 }

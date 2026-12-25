@@ -178,7 +178,7 @@ describe('mock 노출 제한·해제', () => {
       }),
     );
     expect(error.code).toBe('MODERATION_INVALID');
-    expect(error.fieldErrors).toContainEqual({ field: 'reason', code: 'INVALID_CHARACTER' });
+    expect(error.fieldErrors).toContainEqual({ field: 'reason', code: 'INVALID_FORMAT' });
   });
 
   it('이력 조회는 대상이 필요하고, activeOnly면 생략할 수 있다', async () => {

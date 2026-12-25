@@ -18,6 +18,21 @@ pnpm build
 
 장소 좌표를 지도에서 고르려면 `.env.local`에 `VITE_KAKAO_MAP_APP_KEY`(카카오 JavaScript 키)를 넣고, 카카오 개발자 콘솔의 사이트 도메인에 `http://localhost:5173`를 등록한다. 키가 없으면 좌표를 직접 입력한다.
 
+## 관리 API에 연결
+
+`VITE_API_MODE=http`면 화면이 같은 출처의 `/api/v1`을 부르고, 개발 서버(`pnpm dev`)와 `vite preview`가 `/api`를 `VITE_API_PROXY_TARGET`(기본 `http://127.0.0.1:8081`)으로 넘긴다. 운영처럼 관리자 웹과 관리 API가 같은 출처라서 세션 쿠키(`Path=/api/v1`)와 Origin 검사가 그대로 동작한다.
+
+1. plasurf-admin-api README의 "로컬 실행"대로 로컬 DB·Mailpit·관리 API를 띄운다(`docker compose --profile admin up --build`, `127.0.0.1:8081`).
+2. 관리 API의 허용 출처(`ADMIN_ALLOWED_ORIGIN`, 로컬 Compose는 `http://127.0.0.1:5173`)와 **같은 주소**로 개발 서버를 연다. `localhost`로 열면 Origin이 달라 로그인·변경 요청이 `403`이다.
+
+   ```sh
+   VITE_API_MODE=http pnpm dev --host 127.0.0.1
+   ```
+
+3. 최초 관리자 계정은 관리 API에 만드는 절차가 없어 DB에 직접 넣는다(plasurf-admin-api README). 그 뒤 초대·재설정 메일은 Mailpit(`http://127.0.0.1:8025`)에서 받는다.
+
+http 빌드에는 mock 코드(가짜 서버·시드·개발 패널)가 들어가지 않는다. 헤더의 `MOCK` 배지와 개발 패널도 없다.
+
 ## Mock 계정
 
 공통 비밀번호 `plasurf admin 2026`
@@ -47,8 +62,9 @@ src/
     ports/           화면이 의존하는 클라이언트 인터페이스 (AdminClients: auth·adminAccounts·dashboard·places·moderation·taxonomy)
     mock/            메모리 백엔드: store(상태) + authApi·adminsApi·placesApi·taxonomyApi·moderationApi, seed, 지오코딩 흉내
                      인증 공통 규칙은 authSession(세션 확인·권한)·authTokens(링크·초대 발송)·adminRoles(역할 이력)·loginThrottle(로그인 실패 제한)
+    http/            관리 API 구현: request(요청·공통 오류 → ApiError), httpClients(경로·쿼리·본문)
     errors.ts        공통 오류 계약을 본뜬 ApiError
-    index.ts         VITE_API_MODE에 따라 구현 선택
+    index.ts         VITE_API_MODE에 따라 구현을 고르고, mock은 필요할 때만 불러온다
   features/auth/     세션 조회·만료 처리, 라우트 가드, 로그인·로그아웃, 재설정·초대 수락
   features/places/   장소 검색·등록·수정, 카카오 지도 위치 선택
   features/taxonomy/ 카테고리·레이블 관리
@@ -56,10 +72,8 @@ src/
   features/moderation/ 대상별 신고·신고 내용·신고 대상·조치 작성·적용 중인 제한
   components/        공용 UI (페이지 헤더, 조회 상태, 이탈 확인, 서버 필드 오류 매핑)
   app/               라우터, 레이아웃, 메뉴, 홈·상태 화면, QueryClient
-  dev/               mock 전용 개발 패널
+  dev/               mock 설정(mockSetup)과 mock 전용 개발 패널
 ```
-
-API가 확정되면 `clients/http/`에 같은 인터페이스의 구현을 추가하고 `clients/index.ts`에서 고르면 된다.
 
 ## E2E 테스트
 

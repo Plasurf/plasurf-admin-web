@@ -45,7 +45,8 @@ function ReportDetail({ report }: { report: NonNullable<ReturnType<typeof useRep
   const actionsError = actions.error ?? (viaOwner ? ownerActions.error : null);
   const linkedActions = [...(actions.data ?? []), ...(viaOwner ? (ownerActions.data ?? []) : [])]
     .filter((a) => report.actionIds.includes(a.id))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    // 서버 시각은 소수 자릿수가 일정하지 않아 시각으로 비교한다.
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const canAct = hasPermission(admin.roleCodes, 'moderation:write');
 
   return (

@@ -23,7 +23,7 @@ import {
 } from '../../domain/placeRules';
 import {
   hasUnstorableChar,
-  INVALID_CHARACTER,
+  UNSTORABLE_CHAR_CODE,
   normalizeAddress,
   normalizeOptionalText,
   normalizeText,
@@ -166,9 +166,9 @@ function validate(
 
   // 저장할 수 없는 문자는 고치지 않고 거절한다(공통 입력 기준).
   for (const field of PLACE_TEXT_FIELDS) {
-    if (hasUnstorableChar(write[field])) push(field, INVALID_CHARACTER);
+    if (hasUnstorableChar(write[field])) push(field, UNSTORABLE_CHAR_CODE);
   }
-  if (write.photos?.some((p) => 'uploadId' in p && hasUnstorableChar(p.source))) push('photos', INVALID_CHARACTER);
+  if (write.photos?.some((p) => 'uploadId' in p && hasUnstorableChar(p.source))) push('photos', UNSTORABLE_CHAR_CODE);
 
   if (!next.name) push('name', 'REQUIRED');
   if (next.latitude === null || next.longitude === null) push('position', 'REQUIRED');

@@ -1,4 +1,4 @@
-import { INVALID_CHARACTER, normalizeOptionalText, normalizeText } from '../../domain/text';
+import { UNSTORABLE_CHAR_CODE, normalizeOptionalText, normalizeText } from '../../domain/text';
 import {
   CATEGORY_ICON_CODES,
   LABEL_TYPES,
@@ -62,7 +62,7 @@ function checkDescription(value: unknown, errors: ApiFieldError[]): string | nul
   if (value !== null && typeof value !== 'string') throw validationFailed();
   const problem = taxonomyDescriptionProblem(value);
   if (problem) errors.push({ field: 'description', code: problem });
-  return problem === INVALID_CHARACTER ? undefined : normalizeOptionalText(value);
+  return problem === UNSTORABLE_CHAR_CODE ? undefined : normalizeOptionalText(value);
 }
 
 /** 레이블 타입: 등록에서 생략하거나 문자열이 아니면 VALIDATION_FAILED, 허용 목록 밖이면 type UNSUPPORTED_VALUE */

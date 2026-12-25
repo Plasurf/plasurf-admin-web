@@ -16,7 +16,7 @@ import {
   type SnapshotContent,
 } from '../../domain/moderation';
 import { RETENTION_DAYS, latestRetention } from '../../domain/retention';
-import { hasUnstorableChar, INVALID_CHARACTER, normalizeText, textLength } from '../../domain/text';
+import { hasUnstorableChar, UNSTORABLE_CHAR_CODE, normalizeText, textLength } from '../../domain/text';
 import { ApiError, type ApiFieldError } from '../errors';
 import type { PageParams } from '../ports/common';
 import { requirePermission } from './authSession';
@@ -329,7 +329,7 @@ export function createModerationApi(store: MockStore) {
       if (release && input.reversesActionId === undefined) errors.push({ field: 'reversesActionId', code: 'REQUIRED' });
 
       const reason = normalizeText(input.reason ?? '');
-      if (hasUnstorableChar(input.reason)) errors.push({ field: 'reason', code: INVALID_CHARACTER });
+      if (hasUnstorableChar(input.reason)) errors.push({ field: 'reason', code: UNSTORABLE_CHAR_CODE });
       else if (!reason) errors.push({ field: 'reason', code: 'REQUIRED' });
       else if (textLength(reason) > MODERATION_REASON_MAX_LENGTH) errors.push({ field: 'reason', code: 'TOO_LONG' });
       // 같은 UUID는 한 번만 검증·연결한다. 새 조치를 기록하기 전 기준으로 보관 중인 신고만 연결할 수 있다.
