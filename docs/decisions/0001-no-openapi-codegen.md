@@ -5,7 +5,7 @@
 
 ## 맥락
 
-plasurf-docs에는 관리자 API의 OpenAPI 명세(`design/api/openapi/admin.yaml`)가 있다. 회원 웹(plasurf-web)은 회원 API 명세로 클라이언트를 생성하는 쪽으로 옮기고 있다. 관리자 웹은 처음부터 포트(`src/clients/ports`)와 직접 쓴 타입 위에 화면을 만들었고, 서버(plasurf-admin-api)도 명세를 읽고 DTO를 직접 쓴다(plasurf-admin-api ADR 0001).
+plasurf-docs에는 관리자 API의 OpenAPI 명세가 있다. 회원 웹(plasurf-web)은 회원 API 명세로 클라이언트를 생성하는 쪽으로 옮기고 있다. 관리자 웹은 처음부터 포트(`src/clients/ports`)와 직접 쓴 타입 위에 화면을 만들었고, 서버(plasurf-admin-api)도 명세를 읽고 DTO를 직접 쓴다(plasurf-admin-api ADR 0001).
 
 ## 결정
 

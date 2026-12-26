@@ -6,24 +6,19 @@ Plasurf 관리자 콘솔(`admin.plasurf.com`)의 웹이다. 관리자 로그인�
 
 ## 기준 문서와 우선순위
 
-1. plasurf-docs(비공개 저장소, 이 저장소의 서브모듈이 아니다. 로컬에서는 보통 형제 디렉터리 `../plasurf-docs`): 제품 정책, 관리자 시나리오, API 계약, 인증 설계의 원본이다.
+1. plasurf-docs(비공개 저장소. 이 저장소의 서브모듈이 아니고, 로컬에서는 보통 형제 디렉터리에 있다): 제품 정책, 관리자 시나리오, API 계약, 인증 설계의 원본이다.
 2. `docs/`와 이 문서: 계약을 화면과 mock에 어떻게 반영했는지, 계약이 정하지 않은 부분을 어떻게 정했는지 기록한다.
 3. 코드
 
-계약과 다르게 동작하는 곳, 계약이 비어 있는 곳을 찾으면 어느 한쪽에 조용히 맞추지 않는다. 화면에서 정한 동작은 [프로토타입 가정](docs/prototype-assumptions.md)에, 계약·서버와의 차이는 [API 계약 반영 현황](docs/api-contract.md)에 적고, plasurf-docs에 고칠 것이 있으면 사용자에게 알린다. 이 저장소는 공개 저장소이므로 비공개 문서의 내용을 길게 옮겨 적지 않고 경로로 가리킨다.
+계약과 다르게 동작하는 곳, 계약이 비어 있는 곳을 찾으면 어느 한쪽에 조용히 맞추지 않는다. 화면에서 정한 동작은 [프로토타입 가정](docs/prototype-assumptions.md)에, 계약·서버와의 차이는 [API 계약 반영 현황](docs/api-contract.md)에 적고, plasurf-docs에 고칠 것이 있으면 사용자에게 알린다.
+
+이 저장소의 문서에는 plasurf-docs의 파일 경로를 적지 않는다. plasurf-docs는 구조가 바뀔 수 있고 이 저장소는 공개 저장소라서, 경로를 박아 두면 낡거나 비공개 구조가 드러난다. plasurf-docs에서 읽을 문서는 그 저장소의 **관리자 웹 구현 현황** 문서에서 시작해 거기 링크된 관리자 시나리오, 관리자 API 계약, 정책을 따라간다. PR 본문처럼 특정 변경의 근거를 밝혀야 할 때만 절을 가리킨다.
 
 ## 작업별로 읽을 문서
 
-경로가 `plasurf-docs/`로 시작하면 plasurf-docs 저장소 안의 경로다.
-
 | 작업 | 읽을 문서 |
 |---|---|
-| 전체 맥락과 진행 현황 | `plasurf-docs/projects/plasurf-admin-web.md`, 이 저장소 [README](README.md) |
-| 관리자 화면 흐름 | `plasurf-docs/product/scenarios/administration.md` |
-| API 계약 | `plasurf-docs/design/api/admin.md`, 공통 규약 `plasurf-docs/design/api/README.md`, 스키마 `plasurf-docs/design/api/openapi/admin.yaml` |
-| 로그인·세션·초대·재설정 | `plasurf-docs/design/authentication.md`의 관리자 절 |
-| 역할·신고·보관 정책 | `plasurf-docs/policies/product-policy.md` |
-| 입력 기준(공백·정규화·문자) | `plasurf-docs/policies/product-policy.md#공통-입력-기준`, `plasurf-docs/design/api/README.md#공통-형식` |
+| 제품 맥락, 화면 흐름, API 계약, 정책 | plasurf-docs의 관리자 웹 구현 현황 문서와 거기 링크된 문서 |
 | 코드 구조와 계층 | [docs/architecture.md](docs/architecture.md) |
 | 실행, mock 계정, 관리 API 연결, E2E | [docs/development.md](docs/development.md) |
 | 계약 반영 상태와 서버와의 차이 | [docs/api-contract.md](docs/api-contract.md) |
