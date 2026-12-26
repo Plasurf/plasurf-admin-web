@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AdminPlace } from '../../domain/place';
-import { makePlaceSchema, parseCoordinatePair, toFormValues, toPlaceWrite } from './placeForm';
+import { makePlaceSchema, parseCoordinatePair, placeErrorMessage, toFormValues, toPlaceWrite } from './placeForm';
 
 const NOW = Date.parse('2026-12-04T03:00:00Z');
 
@@ -206,5 +206,24 @@ describe('장소 소개', () => {
       }),
     ).toEqual([expect.stringMatching(/^photos:사진 출처에 저장할 수 없는 문자/)]);
     expect(issues({ ...values, description: '이모지 😀는 괜찮다' })).toEqual([]);
+  });
+});
+
+describe('서버 필드 오류 문구', () => {
+  it('계약(plasurf-docs #104)의 field·code 조합마다 안내를 고른다', () => {
+    expect(placeErrorMessage('businessStatusSource', 'REQUIRED')).toContain('확인 출처가 필요');
+    expect(placeErrorMessage('businessStatusVerifiedAt', 'REQUIRED')).toContain('확인 시각이 필요');
+    expect(placeErrorMessage('businessStatusVerifiedAt', 'UNSUPPORTED_VALUE')).toContain('현재 이후일 수 없습니다');
+    expect(placeErrorMessage('openedOn', 'REQUIRED')).toBe('개업일과 확인 출처를 함께 입력해 주세요.');
+    expect(placeErrorMessage('openingSource', 'REQUIRED')).toBe('개업일과 확인 출처를 함께 입력해 주세요.');
+    expect(placeErrorMessage('categoryCodes', 'UNSUPPORTED_VALUE')).toContain('사용 중지된 분류');
+    expect(placeErrorMessage('labelCodes', 'UNSUPPORTED_VALUE')).toContain('사용 중지된 분류');
+    expect(placeErrorMessage('primaryCategoryCode', 'UNSUPPORTED_VALUE')).toContain('대표 카테고리');
+  });
+
+  it('조합에 없는 코드는 코드별 일반 문구로 보인다', () => {
+    expect(placeErrorMessage('name', 'REQUIRED')).toBe('입력해 주세요.');
+    expect(placeErrorMessage('description', 'TOO_LONG')).toBe('500자 이하로 입력해 주세요.');
+    expect(placeErrorMessage('something', 'UNSUPPORTED_VALUE')).toBe('입력값을 확인해 주세요.');
   });
 });

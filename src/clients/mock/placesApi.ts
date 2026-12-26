@@ -18,8 +18,6 @@ import {
   businessVerificationProblem,
   isValidLatitude,
   isValidLongitude,
-  openingProblem,
-  todayInKorea,
 } from '../../domain/placeRules';
 import {
   hasUnstorableChar,
@@ -174,18 +172,26 @@ function validate(
   if (next.latitude === null || next.longitude === null) push('position', 'REQUIRED');
   else if (!isValidLatitude(next.latitude) || !isValidLongitude(next.longitude)) push('position', 'OUT_OF_RANGE');
 
-  // 새로 붙이는 분류는 사용 중이어야 한다. 이미 붙어 있던 중지 분류는 유지할 수 있다.
-  const checkCodes = (field: string, codes: string[], before: string[], known: { code: string; active: boolean }[]) => {
-    for (const code of codes) {
-      const item = known.find((k) => k.code === code);
-      if (!item) push(field, 'UNKNOWN_CODE');
-      else if (!item.active && !before.includes(code)) push(field, 'INACTIVE');
-    }
+  // 분류 오류는 계약(design/api/admin.md#장소-등록수정-입력과-응답, plasurf-docs #104)의 field·code로 보낸다.
+  // 새로 붙이는 분류는 있고 사용 중이어야 한다. 이미 붙어 있던 중지 분류는 유지할 수 있다.
+  const usable = (code: string, before: string[], known: { code: string; active: boolean }[]) => {
+    const item = known.find((k) => k.code === code);
+    return !!item && (item.active || before.includes(code));
   };
+  const checkCodes = (field: string, codes: string[], before: string[], known: { code: string; active: boolean }[]) => {
+    if (codes.some((code) => !usable(code, before, known))) push(field, 'UNSUPPORTED_VALUE');
+  };
+  // 빈 카테고리 목록은 계약에 코드가 없다. 웹의 가정(docs/api-contract.md).
   if (next.categoryCodes.length === 0) push('categoryCodes', 'REQUIRED');
   checkCodes('categoryCodes', next.categoryCodes, previous?.categoryCodes ?? [], state.categories);
   if (!next.primaryCategoryCode) push('primaryCategoryCode', 'REQUIRED');
-  else if (!next.categoryCodes.includes(next.primaryCategoryCode)) push('primaryCategoryCode', 'NOT_SELECTED');
+  else if (
+    !next.categoryCodes.includes(next.primaryCategoryCode) ||
+    (next.primaryCategoryCode !== previous?.primaryCategoryCode &&
+      !usable(next.primaryCategoryCode, [], state.categories))
+  ) {
+    push('primaryCategoryCode', 'UNSUPPORTED_VALUE');
+  }
   checkCodes('labelCodes', next.labelCodes, previous?.labelCodes ?? [], state.labels);
 
   if (next.locationDetail && textLength(next.locationDetail) > LOCATION_DETAIL_MAX_LENGTH) {
@@ -193,6 +199,7 @@ function validate(
   }
   if (next.description && textLength(next.description) > PLACE_DESCRIPTION_MAX_LENGTH) push('description', 'TOO_LONG');
 
+  // 영업 상태 확인 정보: 없는 값마다 REQUIRED, 미래 확인 시각은 UNSUPPORTED_VALUE (plasurf-docs #104)
   const business = businessVerificationProblem({
     status: next.businessStatus,
     previousStatus: previous?.businessStatus ?? null,
@@ -201,10 +208,16 @@ function validate(
     verificationProvided: write.businessStatusSource !== undefined || write.businessStatusVerifiedAt !== undefined,
     now,
   });
-  if (business) push(business === 'FUTURE_DATETIME' ? 'businessStatusVerifiedAt' : 'businessStatusSource', business);
+  if (business === 'FUTURE_DATETIME') push('businessStatusVerifiedAt', 'UNSUPPORTED_VALUE');
+  else if (business) {
+    // 상태를 바꾸는데 확인 정보를 새로 보내지 않았으면 둘 다 없는 것으로 본다.
+    const sent = write.businessStatusSource !== undefined || write.businessStatusVerifiedAt !== undefined;
+    if (!sent || !next.businessStatusSource) push('businessStatusSource', 'REQUIRED');
+    if (!sent || !next.businessStatusVerifiedAt) push('businessStatusVerifiedAt', 'REQUIRED');
+  }
 
-  const opening = openingProblem(next.openedOn, next.openingSource, todayInKorea(now));
-  if (opening) push('openedOn', opening);
+  // 개업일과 출처: 한쪽만 남으면 값이 없는 쪽에 REQUIRED. 미래 개업일은 계약이 거절하지 않으므로 서버(mock)는 받는다.
+  if (!!next.openedOn !== !!next.openingSource) push(next.openedOn ? 'openingSource' : 'openedOn', 'REQUIRED');
 
   // 사진: 최대 5장, 같은 사진·업로드 중복 불가, photoId는 이 장소에 연결된 사진만
   if (write.photos) {

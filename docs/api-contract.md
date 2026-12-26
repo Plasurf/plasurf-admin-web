@@ -35,6 +35,7 @@
 - **사진 업로드**: 발급 요청의 `contentType`은 `image/jpeg`·`image/png`·`image/webp`, `sizeBytes`는 20MiB(20,971,520바이트) 이하. 그 밖의 형식은 `400 IMAGE_INVALID`(`contentType`의 `UNSUPPORTED_TYPE`), 초과는 `sizeBytes`의 `TOO_LARGE`. HEIC는 화면에서 업로드 전에 막고 기기에서 변환해 올리도록 안내한다. 업로드 뒤 애니메이션 이미지는 `errorCode: UNSUPPORTED_TYPE`, 가로 × 세로 50,000,000픽셀 초과는 `TOO_LARGE`, 손상·변환 실패는 `PROCESSING_FAILED`.
 - **증빙 사진**: `GET /report-snapshots/{snapshotId}`의 `photos`는 신고 당시 표시 순서의 `{ id, accessPath }`(없으면 빈 배열, 프로필은 최대 1장). `accessPath`는 `/report-snapshots/{snapshotId}/photos/{photoId}`이고, 어댑터가 관리 API 기본 주소(`/api/v1` 포함) 뒤에 붙여 이미지 주소(`url`)로 바꾼다. 화면은 그 주소만 쓴다. 열람 경로는 `302`로 최대 2분 서명 URL에 연결되며, 증빙 조회와 같은 보관 조건을 적용한다(그 증빙에 없는 사진은 `404`). mock 어댑터는 같은 경로를 가짜 서버의 사진 열람으로 풀어 이미지 주소를 얻는다.
 - **장소 소개**: `PlaceWrite.description`(선택, 문자열 또는 `null`), 응답은 `place.description`(없으면 `null`). 앞뒤 공백 제거·NFC 정규화 후 최대 500자, 넘으면 `400 PLACE_INVALID`의 `description` `TOO_LONG`. 등록에서 생략하면 비우고, 수정에서 생략하면 유지한다.
+- **장소 입력 오류**(plasurf-docs #104): `400 PLACE_INVALID`의 `fieldErrors`. 영업 상태 확인 출처·시각이 없으면 각각 `businessStatusSource`·`businessStatusVerifiedAt`의 `REQUIRED`, 확인 시각이 미래면 `businessStatusVerifiedAt`의 `UNSUPPORTED_VALUE`. 개업일과 출처 중 한쪽만 남으면 값이 없는 쪽(`openedOn`·`openingSource`)의 `REQUIRED`. 새로 붙이는 분류가 없거나 중지됐으면 `categoryCodes`·`labelCodes`의 `UNSUPPORTED_VALUE`, 대표가 목록에 없거나 새 대표가 없거나 중지됐으면 `primaryCategoryCode`의 `UNSUPPORTED_VALUE`. 화면은 대부분 제출 전에 막고, 서버가 거절하면(다른 관리자가 분류를 중지한 경우 등) 필드와 코드 조합으로 안내한다(`placeErrorMessage`).
 - **신고 목록**: `GET /reports`는 접수 시각 → ID 내림차순. 항목에 `ownerProfileIdAtReport`(신고 당시 소유 프로필)가 있고, `ownerProfileId`로 그 프로필 자체와 그 프로필이 작성한 게시글·대표 리뷰의 신고를 찾는다. 프로필 조치의 근거 신고를 고를 때 쓴다.
 - **노출 조치 오류**: 입력 오류는 `400 MODERATION_INVALID`(`targetType`·`actionType`의 `UNSUPPORTED_VALUE`, `reversesActionId`의 `REQUIRED`(해제)·`NOT_ALLOWED`(제한)·`NOT_FOUND`, `reason`의 `REQUIRED`·`TOO_LONG`, `reportIds`의 `NOT_LINKABLE`), 상태 충돌은 `409 MODERATION_CONFLICT`(이미 제한 중, 없거나 삭제된 대상 제한, 이미 종료된 제한 해제. 화면은 최신 상태를 다시 읽는다). 판단 근거는 1~1,000자. 조치 이력의 조회 조건 오류는 공통 `400 VALIDATION_FAILED`(`targetId`만 보내면 항상, 전체 이력은 유형과 ID가 모두 필요).
 - **분류 코드**: 형식 `^[a-z][a-z0-9_]{1,31}$`(`TAXONOMY_INVALID`의 `code` `INVALID_FORMAT`), 중복은 `409 CODE_DUPLICATE`(`code`의 `DUPLICATE`). 수정 경로의 코드 형식이 틀리면 `400 VALIDATION_FAILED`. 아이콘 코드는 등록에서 생략하면 `VALIDATION_FAILED`, 지원 목록 밖이면 `iconCode`의 `UNSUPPORTED_VALUE`.
@@ -59,7 +60,9 @@
 
 - **초대 발송 1분 규칙**: 서버는 1분 넘게 `pending`에 남은 시도를 `unknown`으로 응답한다. mock의 시도는 5초 안에 확정되므로 이 경우를 재현하지 않는다.
 
-관리자 웹이 쓰는 API는 모두 docs 계약에 있다. 대상 하나를 조회하는 API는 계약에 없어(plasurf-docs#78), 신고 대상·조치 작성 화면은 다른 API를 조합하고 대상의 현재 상태·버전·작성자는 보여주지 않는다. 화면 단계에서 정한 동작 중 정책으로 정할 만한 것으로 plasurf-docs#79에 올린 네 가지(파기 임박 기준, 목록 주소 순서, 동시 수정 충돌 비교 단위, 초대 실패 뒤 처리)는 plasurf-docs #83의 관리자 시나리오와 화면 기준으로 확정됐다. 오류 코드의 확정/임시 구분은 [errors.ts](../src/clients/errors.ts)에 있다.
+관리자 웹이 쓰는 API는 모두 docs 계약에 있다. 계약은 신고 대상 하나를 조회하는 API를 두지 않기로 정했다(plasurf-docs #91). 신고 대상·조치 작성 화면은 대상별 신고 수·신고 목록·조치 이력·증빙을 조합하고 대상의 현재 상태·버전은 보여주지 않는다. 화면 단계에서 정한 동작 중 정책으로 정할 만한 것으로 plasurf-docs#79에 올린 네 가지(파기 임박 기준, 목록 주소 순서, 동시 수정 충돌 비교 단위, 초대 실패 뒤 처리)는 plasurf-docs #83의 관리자 시나리오와 화면 기준으로 확정됐다. 오류 코드의 확정/임시 구분은 [errors.ts](../src/clients/errors.ts)에 있다.
+
+장소 입력 오류 중 계약에 코드가 정해지지 않은 것은 웹이 가정한 코드로 mock이 보낸다: 이름·좌표·카테고리 목록·대표 누락은 `REQUIRED`, 좌표 범위 밖은 `position`의 `OUT_OF_RANGE`, 상세 위치 100자 초과는 `TOO_LONG`, 사진 5장 초과·중복·다른 장소 사진은 `photos`의 `TOO_MANY`·`DUPLICATE`·`UNKNOWN_PHOTO`. 계약은 미래 개업일을 거절하지 않으므로 mock은 받고, 화면만 "확인된 실제 개업일"로 보고 막는다.
 
 ## 회원 웹(plasurf-web)과 다른 점
 

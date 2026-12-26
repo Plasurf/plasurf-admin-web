@@ -19,7 +19,8 @@ export interface ApiFieldError {
  * - PASSWORD_INVALID (400): 새 비밀번호 거절. fieldErrors의 password 코드로 사유 구분 (확정)
  *   (TOO_SHORT | TOO_LONG | BLOCKED)
  * - PLACE_INVALID · TAXONOMY_INVALID (400): fieldErrors로 필드별 사유 (확정)
- *   분류 code의 INVALID_FORMAT, iconCode의 UNSUPPORTED_VALUE
+ *   분류 code의 INVALID_FORMAT, iconCode의 UNSUPPORTED_VALUE.
+ *   장소의 영업 상태 확인·개업 정보 REQUIRED, 확인 시각 미래·없거나 중지된 분류·대표 UNSUPPORTED_VALUE (plasurf-docs #104)
  * - CODE_DUPLICATE (409): 카테고리·레이블 코드 중복. fieldErrors의 code DUPLICATE (확정)
  * - CATEGORY_STILL_PRIMARY (409): 대표로 쓰는 장소가 있어 비활성화 불가. details.affectedPlaceCount (확정)
  * - PLACE_VERSION_CONFLICT (409): 장소 편집 버전이 달라 수정하지 않음 (확정)
