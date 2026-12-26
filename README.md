@@ -67,6 +67,7 @@ pnpm dev        # http://localhost:5173
 | [API 계약 반영 현황](docs/api-contract.md) | 관리자 API 계약 중 반영한 내용, 맞지 않는 부분, 회원 웹과 다른 점 |
 | [디자인 기준](docs/design-system.md) | 색·글자·모서리·아이콘·로고 기준과 브랜드 에셋 출처 |
 | [구조](docs/architecture.md) | 계층과 의존 방향, mock·http 구현 고르기, 디렉터리, 서버 상태 처리 |
+| [배포](docs/deploy.md) | 운영 이미지와 서빙 규칙, 이미지 빌드, 태그로 시작하는 운영 배포와 롤백 |
 | [작업 흐름](docs/workflow.md) | 브랜치·커밋·PR·머지 규칙, CI, 에이전트 권한 |
 | [AGENTS.md](AGENTS.md) | 에이전트(Claude Code 등)용 안내: 기준 문서, 명령어, 반드시 지킬 규칙 |
 | [결정 기록](docs/decisions/) | OpenAPI 코드 생성 안 함, mock 유지, squash 머지 등 결정과 이유 |

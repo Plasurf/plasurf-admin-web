@@ -1,0 +1,67 @@
+# main의 CI가 성공하면 그 커밋의 운영 이미지를 빌드해 Artifact Registry에 올리고 digest를 기록한다.
+# 근거: docs/deploy.md "이미지 빌드". 배포는 하지 않는다(deploy.yml).
+# GCP 이미지 업로드 권한은 이 파일(main)에만 있다. 파일 이름을 바꾸면 plasurf-infra의 허용 목록도 바꿔야 한다.
+name: 이미지
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  push:
+    name: 이미지 업로드
+    # main push로 돈 CI가 성공했을 때만. GCP 연결을 준비한 뒤 저장소 변수 GCP_IMAGE_PUSH를 true로 두면 실행한다.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      vars.GCP_IMAGE_PUSH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      statuses: write
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # 이 실행의 기본 커밋은 main의 최신 커밋이라, CI가 검사한 커밋을 명시해서 받는다.
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # 카카오 지도 JavaScript 키는 번들에 그대로 들어가는 공개 키라 저장소 변수(vars)로 받는다.
+      - name: 빌드
+        run: >-
+          docker buildx build --platform linux/amd64 --provenance=false --load
+          --build-arg VITE_KAKAO_MAP_APP_KEY="$KAKAO_KEY" -t admin-web:candidate .
+        env:
+          KAKAO_KEY: ${{ vars.KAKAO_MAP_APP_KEY }}
+      - name: 서빙 규칙 확인
+        run: .github/scripts/smoke-test-image.sh admin-web:candidate
+      # GCP 권한을 받는 액션이므로 커밋으로 고정한다.
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        id: auth
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_IMAGE_PUSH_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 600s
+          create_credentials_file: false
+          # 프로젝트 ID가 환경 변수로 등록되어 공개 로그에 찍히지 않게 한다.
+          export_environment_variables: false
+      - name: 올리기
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+          REPOSITORY: ${{ secrets.GCP_IMAGE_REPOSITORY }}
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/push-image.sh "$REPOSITORY/admin-web" "$SHA"

@@ -9,3 +9,4 @@
 | [0001](0001-no-openapi-codegen.md) | OpenAPI로 클라이언트 코드를 생성하지 않는다 | 채택 |
 | [0002](0002-mock-and-http-behind-ports.md) | 포트 뒤에 mock과 http 구현을 함께 둔다 | 채택 |
 | [0003](0003-squash-merge.md) | PR은 squash로 합친다 | 채택 |
+| [0004](0004-release-by-tag-and-digest.md) | 이미지는 main에서 한 번 빌드하고, 태그로 그 digest를 배포한다 | 채택 |

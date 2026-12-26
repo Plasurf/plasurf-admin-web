@@ -1,0 +1,11 @@
+# 이미지에는 소스와 잠금 파일만 넣는다. 로컬 환경 변수(.env.local의 지도 키 등)와 빌드 산출물은 넣지 않는다.
+**
+!package.json
+!pnpm-lock.yaml
+!index.html
+!vite.config.ts
+!tsconfig.json
+!postcss.config.cjs
+!public/
+!src/
+!deploy/nginx.conf
