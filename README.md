@@ -62,8 +62,11 @@ pnpm dev        # http://localhost:5173
 
 | 문서 | 내용 |
 |---|---|
-| [개발 가이드](docs/development.md) | 실행·테스트 명령, 환경 변수, mock 계정과 패널, 코드 구조, E2E 테스트 |
+| [개발 가이드](docs/development.md) | 실행·테스트 명령, 환경 변수, mock 계정과 패널, E2E 테스트 |
 | [프로토타입 가정](docs/prototype-assumptions.md) | 화면별로 정한 동작과 아직 없는 기능 |
 | [API 계약 반영 현황](docs/api-contract.md) | 관리자 API 계약 중 반영한 내용, 맞지 않는 부분, 회원 웹과 다른 점 |
 | [디자인 기준](docs/design-system.md) | 색·글자·모서리·아이콘·로고 기준과 브랜드 에셋 출처 |
+| [구조](docs/architecture.md) | 계층과 의존 방향, mock·http 구현 고르기, 디렉터리, 서버 상태 처리 |
 | [작업 흐름](docs/workflow.md) | 브랜치·커밋·PR·머지 규칙, CI, 에이전트 권한 |
+| [AGENTS.md](AGENTS.md) | 에이전트(Claude Code 등)용 안내: 기준 문서, 명령어, 반드시 지킬 규칙 |
+| [결정 기록](docs/decisions/) | OpenAPI 코드 생성 안 함, mock 유지, squash 머지 등 결정과 이유 |
