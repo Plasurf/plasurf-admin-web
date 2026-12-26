@@ -1,4 +1,6 @@
 # 머지 전 필수 검사. main 룰셋이 아래 잡 이름(name)을 필수 상태 검사로 요구하므로 이름을 바꾸면 룰셋도 고친다.
+# main에서는 검사를 모두 통과한 커밋의 이미지를 Artifact Registry에 올린다(docs/deploy.md "이미지 빌드").
+# 파일 이름이나 main 실행 조건을 바꾸면 plasurf-infra의 이미지 업로드 허용 목록도 바꿔야 한다.
 name: CI
 
 on:
@@ -82,3 +84,51 @@ jobs:
           name: playwright-test-results
           path: test-results/
           retention-days: 7
+
+  image:
+    name: 이미지 빌드
+    needs: [co-author, check, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      statuses: write
+    env:
+      PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GCP_IMAGE_PUSH == 'true' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # 카카오 지도 JavaScript 키는 번들에 그대로 들어가는 공개 키라 저장소 변수(vars)로 받는다.
+      - name: 빌드
+        run: >-
+          docker buildx build --platform linux/amd64 --provenance=false --load
+          --build-arg VITE_KAKAO_MAP_APP_KEY="$KAKAO_KEY" -t admin-web:candidate .
+        env:
+          KAKAO_KEY: ${{ vars.KAKAO_MAP_APP_KEY }}
+      - name: 서빙 규칙 확인
+        run: .github/scripts/smoke-test-image.sh admin-web:candidate
+
+      # 여기부터 main에서만. GCP 연결을 준비한 뒤 저장소 변수 GCP_IMAGE_PUSH를 true로 두면 실행한다.
+      # GCP 권한을 받는 액션이므로 커밋으로 고정한다.
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        if: env.PUSH == 'true'
+        id: auth
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_IMAGE_PUSH_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 600s
+          create_credentials_file: false
+          # 프로젝트 ID가 환경 변수로 등록되어 공개 로그에 찍히지 않게 한다.
+          export_environment_variables: false
+      - name: 올리기
+        if: env.PUSH == 'true'
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+          REPOSITORY: ${{ secrets.GCP_IMAGE_REPOSITORY }}
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/push-image.sh "$REPOSITORY/admin-web" "$SHA"

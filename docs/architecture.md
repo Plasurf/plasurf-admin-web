@@ -56,6 +56,7 @@ src/
   app/               라우터, 레이아웃, 메뉴, 권한 가드, 상태 화면, QueryClient
   dev/               mock 설정(mockSetup)과 mock 전용 개발 패널
 e2e/                 Playwright 흐름 테스트 (mock 모드 빌드)
+deploy/              운영 이미지의 nginx 설정 (Dockerfile은 루트, docs/deploy.md)
 scripts/             README 예시 화면 캡처
 ```
 

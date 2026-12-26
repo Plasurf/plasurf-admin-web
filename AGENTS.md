@@ -25,6 +25,7 @@ Plasurf 관리자 콘솔(`admin.plasurf.com`)의 웹이다. 관리자 로그인�
 | 화면에서 정한 동작 | [docs/prototype-assumptions.md](docs/prototype-assumptions.md) |
 | 색·글자·아이콘 | [docs/design-system.md](docs/design-system.md) |
 | 브랜치·커밋·PR·CI | [docs/workflow.md](docs/workflow.md) |
+| 운영 이미지, 이미지 빌드, 릴리스·롤백 | [docs/deploy.md](docs/deploy.md) |
 | 구현 결정의 이유 | [docs/decisions/](docs/decisions/) |
 
 ## 명령어
@@ -38,6 +39,7 @@ pnpm format:check                         # Prettier (src). 고칠 때는 pnpm f
 pnpm test                                 # Vitest
 pnpm test:e2e                             # Playwright, 설치된 Google Chrome 사용
 pnpm build
+docker build -t plasurf-admin-web:local . && .github/scripts/smoke-test-image.sh plasurf-admin-web:local   # 운영 이미지와 서빙 규칙
 ```
 
 작업을 마치기 전에 `pnpm typecheck`, `pnpm format:check`, `pnpm test`를 통과시킨다. 화면 흐름을 바꿨으면 `pnpm test:e2e`도 돌린다. CI가 같은 검사와 E2E, http 번들 검사를 돈다.
@@ -63,6 +65,7 @@ pnpm build
 - PR은 squash로 합치고, 합치는 것은 사람이 한다. `main`에 커밋·push하거나 force push하지 않는다(`main` 룰셋이 막는다).
 - 커밋과 PR에 Claude 공동 작성자 표시(`Co-Authored-By: Claude`, "Generated with Claude Code")를 넣지 않는다. CI가 검사한다.
 - 저장소 설정·룰셋 변경, plasurf-docs 이슈·코멘트는 사용자가 요청할 때만 한다.
+- 릴리스 태그(`v*`)를 만들거나 운영 배포를 승인하지 않는다. 사람이 한다.
 
 ## 개인 컨텍스트
 
