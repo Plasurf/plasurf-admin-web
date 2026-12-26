@@ -10,6 +10,7 @@ import {
 import {
   LOCATION_DETAIL_MAX_LENGTH,
   PLACE_DESCRIPTION_MAX_LENGTH,
+  PLACE_NAME_MAX_LENGTH,
   businessVerificationProblem,
   isValidLatitude,
   isValidLongitude,
@@ -141,6 +142,9 @@ const BUSINESS_MESSAGES: Record<string, string> = {
   FUTURE_DATETIME: '확인 시각은 현재 이후일 수 없습니다.',
 };
 
+const VERIFICATION_CLEAR_MESSAGE =
+  '기록된 확인 정보는 지울 수 없습니다. 새로 확인했다면 출처와 시각을 고쳐 입력해 주세요.';
+
 const OPENING_MESSAGES: Record<string, string> = {
   OPENING_PAIR_REQUIRED: '개업일과 확인 출처를 함께 입력해 주세요.',
   FUTURE_DATE: '확인된 실제 개업일만 입력합니다. 미래 날짜는 입력할 수 없습니다.',
@@ -188,6 +192,9 @@ export function makePlaceSchema(original: AdminPlace | null, now: () => number =
       }
 
       if (normalizeText(values.name) === '') issue('name', '장소 이름을 입력해 주세요.');
+      else if (textLength(values.name) > PLACE_NAME_MAX_LENGTH) {
+        issue('name', `장소 이름은 ${PLACE_NAME_MAX_LENGTH}자 이하로 입력해 주세요.`);
+      }
 
       const latitude = parseCoordinate(values.latitude);
       const longitude = parseCoordinate(values.longitude);
@@ -210,14 +217,27 @@ export function makePlaceSchema(original: AdminPlace | null, now: () => number =
 
       const verifiedAtInput = values.businessStatusVerifiedAt;
       const verifiedAt = fromKstInput(verifiedAtInput);
-      const business = businessVerificationProblem({
-        status: values.businessStatus,
-        previousStatus: original?.place.businessStatus ?? null,
-        source: normalizeOptionalText(values.businessStatusSource),
-        verifiedAt,
-        verificationProvided: verificationChanged(values, original),
-        now: now(),
-      });
+      // 기록된 확인 정보는 지울 수 없다(plasurf-docs #112). 상태를 바꿀 때는 아래 규칙대로 새 출처·시각이 필요하다.
+      const sourceInput = normalizeOptionalText(values.businessStatusSource);
+      const clearing =
+        !!original &&
+        values.businessStatus === original.place.businessStatus &&
+        ((!!original.businessStatusSource && !sourceInput) || (!!original.businessStatusVerifiedAt && !verifiedAt));
+      if (clearing) {
+        if (original.businessStatusSource && !sourceInput) issue('businessStatusSource', VERIFICATION_CLEAR_MESSAGE);
+        if (original.businessStatusVerifiedAt && !verifiedAt)
+          issue('businessStatusVerifiedAt', VERIFICATION_CLEAR_MESSAGE);
+      }
+      const business = clearing
+        ? null
+        : businessVerificationProblem({
+            status: values.businessStatus,
+            previousStatus: original?.place.businessStatus ?? null,
+            source: normalizeOptionalText(values.businessStatusSource),
+            verifiedAt,
+            verificationProvided: verificationChanged(values, original),
+            now: now(),
+          });
       if (business === 'FUTURE_DATETIME') issue('businessStatusVerifiedAt', BUSINESS_MESSAGES[business]!);
       else if (business === 'VERIFICATION_PAIR_REQUIRED') {
         issue(
@@ -318,10 +338,17 @@ export function placeErrorMessage(field: string, code: string): string {
   if (code === UNSTORABLE_CHAR_CODE)
     return field === 'photos' ? `사진 출처에 ${UNSTORABLE_CHAR_MESSAGE}` : UNSTORABLE_CHAR_MESSAGE;
   switch (`${field}:${code}`) {
+    case 'name:TOO_LONG':
+      return `장소 이름은 ${PLACE_NAME_MAX_LENGTH}자 이하로 입력해 주세요.`;
     case 'businessStatusSource:REQUIRED':
-      return '영업 상태를 바꾸거나 휴업·폐업으로 둘 때는 확인 출처가 필요합니다.';
+      return '확인 출처가 필요합니다. 휴업·폐업이거나 상태를 바꿀 때는 필수이고, 기록된 출처는 지울 수 없습니다.';
     case 'businessStatusVerifiedAt:REQUIRED':
-      return '영업 상태를 바꾸거나 휴업·폐업으로 둘 때는 확인 시각이 필요합니다.';
+      return '확인 시각이 필요합니다. 휴업·폐업이거나 상태를 바꿀 때는 필수이고, 기록된 시각은 지울 수 없습니다.';
+    case 'openedOn:UNSUPPORTED_VALUE':
+      return OPENING_MESSAGES.FUTURE_DATE!;
+    case 'categoryCodes:DUPLICATE':
+    case 'labelCodes:DUPLICATE':
+      return '같은 분류가 두 번 들어 있습니다.';
     case 'businessStatusVerifiedAt:UNSUPPORTED_VALUE':
       return BUSINESS_MESSAGES.FUTURE_DATETIME!;
     case 'openedOn:REQUIRED':
@@ -333,7 +360,7 @@ export function placeErrorMessage(field: string, code: string): string {
     case 'primaryCategoryCode:UNSUPPORTED_VALUE':
       return '대표 카테고리는 고른 카테고리 중 사용 중인 것으로 정해 주세요.';
   }
-  // 그 밖의 코드. description의 TOO_LONG 말고는 계약에 코드가 없어 웹이 가정한 것이다(docs/api-contract.md).
+  // 그 밖의 코드 (모두 계약에 있다. design/api/admin.md#장소-등록수정-입력과-응답)
   if (code === 'TOO_MANY') return `사진은 최대 ${PLACE_PHOTO_MAX}장입니다.`;
   if (code === 'DUPLICATE') return '같은 사진이 두 번 들어 있습니다.';
   if (code === 'UNKNOWN_PHOTO')

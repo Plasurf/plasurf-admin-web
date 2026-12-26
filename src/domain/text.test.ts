@@ -24,4 +24,12 @@ describe('normalizeAddress', () => {
     expect(normalizeAddress('   ')).toBeNull();
     expect(normalizeAddress(null)).toBeNull();
   });
+
+  it('유니코드 White_Space로 공백을 판정한다: U+00A0·U+0085는 공백, U+FEFF는 공백이 아니다 (plasurf-docs #112)', () => {
+    expect(normalizeAddress('\u00a0서울\u00a0\u00a0성동구\u0085서울숲2길\u202f18\u0085')).toBe(
+      '서울 성동구 서울숲2길 18',
+    );
+    expect(normalizeAddress('서울\ufeff성동구')).toBe('서울\ufeff성동구');
+    expect(normalizeAddress('\u00a0\u0085')).toBeNull();
+  });
 });
