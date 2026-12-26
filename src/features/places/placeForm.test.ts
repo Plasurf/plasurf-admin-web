@@ -159,6 +159,27 @@ describe('장소 폼 검증', () => {
     const range = issues({ ...toFormValues(original), latitude: '91' });
     expect(range[0]).toMatch(/^latitude:/);
   });
+
+  it('장소 이름은 정규화 후 100자까지 (plasurf-docs #112)', () => {
+    expect(issues({ ...toFormValues(original), name: ` ${'😀'.repeat(100)} ` })).toEqual([]);
+    expect(issues({ ...toFormValues(original), name: '😀'.repeat(101) })).toEqual([
+      'name:장소 이름은 100자 이하로 입력해 주세요.',
+    ]);
+  });
+
+  it('상태를 그대로 두고 기록된 확인 출처·시각을 지우면 막는다 (plasurf-docs #112)', () => {
+    const cleared = { ...toFormValues(original), businessStatusSource: '', businessStatusVerifiedAt: '' };
+    expect(issues(cleared)).toEqual([
+      expect.stringMatching(/^businessStatusSource:기록된 확인 정보는 지울 수 없습니다/),
+      expect.stringMatching(/^businessStatusVerifiedAt:기록된 확인 정보는 지울 수 없습니다/),
+    ]);
+    const sourceOnly = { ...toFormValues(original), businessStatusSource: '  ' };
+    expect(issues(sourceOnly)).toEqual([expect.stringMatching(/^businessStatusSource:기록된/)]);
+    // 기록이 없던 영업 중 장소는 비워 둔 채 저장할 수 있다.
+    const operating = { ...original, place: { ...original.place, businessStatus: 'operating' as const } };
+    const empty = { ...operating, businessStatusSource: null, businessStatusVerifiedAt: null };
+    expect(issues(toFormValues(empty), empty)).toEqual([]);
+  });
 });
 
 describe('좌표 붙여넣기', () => {
@@ -219,6 +240,13 @@ describe('서버 필드 오류 문구', () => {
     expect(placeErrorMessage('categoryCodes', 'UNSUPPORTED_VALUE')).toContain('사용 중지된 분류');
     expect(placeErrorMessage('labelCodes', 'UNSUPPORTED_VALUE')).toContain('사용 중지된 분류');
     expect(placeErrorMessage('primaryCategoryCode', 'UNSUPPORTED_VALUE')).toContain('대표 카테고리');
+  });
+
+  it('plasurf-docs #110·#112의 코드도 안내를 고른다', () => {
+    expect(placeErrorMessage('name', 'TOO_LONG')).toBe('장소 이름은 100자 이하로 입력해 주세요.');
+    expect(placeErrorMessage('openedOn', 'UNSUPPORTED_VALUE')).toContain('미래 날짜는 입력할 수 없습니다');
+    expect(placeErrorMessage('categoryCodes', 'DUPLICATE')).toBe('같은 분류가 두 번 들어 있습니다.');
+    expect(placeErrorMessage('businessStatusSource', 'REQUIRED')).toContain('기록된 출처는 지울 수 없습니다');
   });
 
   it('조합에 없는 코드는 코드별 일반 문구로 보인다', () => {

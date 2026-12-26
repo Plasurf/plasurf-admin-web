@@ -15,9 +15,11 @@ import {
 import {
   LOCATION_DETAIL_MAX_LENGTH,
   PLACE_DESCRIPTION_MAX_LENGTH,
+  PLACE_NAME_MAX_LENGTH,
   businessVerificationProblem,
   isValidLatitude,
   isValidLongitude,
+  todayInKorea,
 } from '../../domain/placeRules';
 import {
   hasUnstorableChar,
@@ -152,15 +154,32 @@ const PLACE_TEXT_FIELDS = [
   'openingSource',
 ] as const satisfies readonly (keyof PlaceWrite)[];
 
-function validate(
-  next: Draft,
-  write: PlaceWrite,
-  previous: MockPlaceRecord | null,
-  state: MockState,
-  now: number,
-): ApiFieldError[] {
+const BUSINESS_STATUSES: readonly string[] = ['operating', 'temporarilyClosed', 'closed'];
+const CODE_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
+
+/** 같은 field·code는 한 번만 */
+function fieldErrorList() {
   const errors: ApiFieldError[] = [];
-  const push = (field: string, code: string) => errors.push({ field, code });
+  const push = (field: string, code: string) => {
+    if (!errors.some((e) => e.field === field && e.code === code)) errors.push({ field, code });
+  };
+  return { errors, push };
+}
+
+function invalid(errors: ApiFieldError[]): ApiError {
+  return new ApiError(400, 'PLACE_INVALID', '입력값을 확인해 주세요.', { fieldErrors: errors });
+}
+
+function validationFailed(): ApiError {
+  return new ApiError(400, 'VALIDATION_FAILED', '요청 형식이 올바르지 않습니다.');
+}
+
+/**
+ * 요청 본문만으로 판단할 수 있는 값 오류. 수정에서는 장소 조회·편집 버전 비교보다 먼저 검사한다.
+ * 기준: design/api/admin.md#장소-등록수정-입력과-응답, #공용-장소-수정 (plasurf-docs #104·#110·#112)
+ */
+function requestErrors(write: PlaceWrite, now: number): ApiFieldError[] {
+  const { errors, push } = fieldErrorList();
 
   // 저장할 수 없는 문자는 고치지 않고 거절한다(공통 입력 기준).
   for (const field of PLACE_TEXT_FIELDS) {
@@ -168,11 +187,62 @@ function validate(
   }
   if (write.photos?.some((p) => 'uploadId' in p && hasUnstorableChar(p.source))) push('photos', UNSTORABLE_CHAR_CODE);
 
-  if (!next.name) push('name', 'REQUIRED');
-  if (next.latitude === null || next.longitude === null) push('position', 'REQUIRED');
-  else if (!isValidLatitude(next.latitude) || !isValidLongitude(next.longitude)) push('position', 'OUT_OF_RANGE');
+  if (write.name !== undefined) {
+    const name = normalizeText(write.name);
+    if (!name) push('name', 'REQUIRED');
+    else if (textLength(name) > PLACE_NAME_MAX_LENGTH) push('name', 'TOO_LONG');
+  }
+  if (write.position && (!isValidLatitude(write.position.latitude) || !isValidLongitude(write.position.longitude))) {
+    push('position', 'OUT_OF_RANGE');
+  }
 
-  // 분류 오류는 계약(design/api/admin.md#장소-등록수정-입력과-응답, plasurf-docs #104)의 field·code로 보낸다.
+  if (write.categoryCodes !== undefined) {
+    if (write.categoryCodes.length === 0) push('categoryCodes', 'REQUIRED');
+    if (write.categoryCodes.some((c) => !CODE_PATTERN.test(c))) push('categoryCodes', 'UNSUPPORTED_VALUE');
+    if (new Set(write.categoryCodes).size !== write.categoryCodes.length) push('categoryCodes', 'DUPLICATE');
+  }
+  if (write.labelCodes !== undefined) {
+    if (write.labelCodes.some((c) => !CODE_PATTERN.test(c))) push('labelCodes', 'UNSUPPORTED_VALUE');
+    if (new Set(write.labelCodes).size !== write.labelCodes.length) push('labelCodes', 'DUPLICATE');
+  }
+  if (write.primaryCategoryCode !== undefined && !CODE_PATTERN.test(write.primaryCategoryCode)) {
+    push('primaryCategoryCode', 'UNSUPPORTED_VALUE');
+  }
+
+  if (write.locationDetail && textLength(write.locationDetail) > LOCATION_DETAIL_MAX_LENGTH) {
+    push('locationDetail', 'TOO_LONG');
+  }
+  if (write.description && textLength(write.description) > PLACE_DESCRIPTION_MAX_LENGTH)
+    push('description', 'TOO_LONG');
+
+  if (write.businessStatus !== undefined && !BUSINESS_STATUSES.includes(write.businessStatus)) {
+    push('businessStatus', 'UNSUPPORTED_VALUE');
+  }
+  if (
+    write.businessStatusSource !== undefined &&
+    write.businessStatusSource !== null &&
+    !normalizeText(write.businessStatusSource)
+  ) {
+    push('businessStatusSource', 'REQUIRED');
+  }
+  if (write.businessStatusVerifiedAt && Date.parse(write.businessStatusVerifiedAt) > now) {
+    push('businessStatusVerifiedAt', 'UNSUPPORTED_VALUE');
+  }
+  // 확인된 실제 개업일만 받는다. 한국 날짜 기준 오늘보다 늦으면 거절한다.
+  if (write.openedOn && write.openedOn > todayInKorea(now)) push('openedOn', 'UNSUPPORTED_VALUE');
+
+  if (write.photos) {
+    if (write.photos.length > PLACE_PHOTO_MAX) push('photos', 'TOO_MANY');
+    const keys = write.photos.map((p) => ('photoId' in p ? `p:${p.photoId}` : `u:${p.uploadId}`));
+    if (new Set(keys).size !== keys.length) push('photos', 'DUPLICATE');
+  }
+  return errors;
+}
+
+/** 저장된 장소·분류 상태가 있어야 판단할 수 있는 값 오류. 수정에서는 편집 버전이 일치한 뒤 검사한다. */
+function stateErrors(next: Draft, write: PlaceWrite, previous: MockPlaceRecord | null, state: MockState, now: number) {
+  const { errors, push } = fieldErrorList();
+
   // 새로 붙이는 분류는 있고 사용 중이어야 한다. 이미 붙어 있던 중지 분류는 유지할 수 있다.
   const usable = (code: string, before: string[], known: { code: string; active: boolean }[]) => {
     const item = known.find((k) => k.code === code);
@@ -181,25 +251,22 @@ function validate(
   const checkCodes = (field: string, codes: string[], before: string[], known: { code: string; active: boolean }[]) => {
     if (codes.some((code) => !usable(code, before, known))) push(field, 'UNSUPPORTED_VALUE');
   };
-  // 빈 카테고리 목록은 계약에 코드가 없다. 웹의 가정(docs/api-contract.md).
-  if (next.categoryCodes.length === 0) push('categoryCodes', 'REQUIRED');
   checkCodes('categoryCodes', next.categoryCodes, previous?.categoryCodes ?? [], state.categories);
-  if (!next.primaryCategoryCode) push('primaryCategoryCode', 'REQUIRED');
-  else if (
+  checkCodes('labelCodes', next.labelCodes, previous?.labelCodes ?? [], state.labels);
+  if (
     !next.categoryCodes.includes(next.primaryCategoryCode) ||
     (next.primaryCategoryCode !== previous?.primaryCategoryCode &&
       !usable(next.primaryCategoryCode, [], state.categories))
   ) {
     push('primaryCategoryCode', 'UNSUPPORTED_VALUE');
   }
-  checkCodes('labelCodes', next.labelCodes, previous?.labelCodes ?? [], state.labels);
 
-  if (next.locationDetail && textLength(next.locationDetail) > LOCATION_DETAIL_MAX_LENGTH) {
-    push('locationDetail', 'TOO_LONG');
+  // 저장된 영업 상태 확인 정보는 null로 지울 수 없다. 둘 다 비어 있으면 null을 보내도 빈 상태를 유지한다.
+  if (write.businessStatusSource === null && previous?.businessStatusSource) push('businessStatusSource', 'REQUIRED');
+  if (write.businessStatusVerifiedAt === null && previous?.businessStatusVerifiedAt) {
+    push('businessStatusVerifiedAt', 'REQUIRED');
   }
-  if (next.description && textLength(next.description) > PLACE_DESCRIPTION_MAX_LENGTH) push('description', 'TOO_LONG');
-
-  // 영업 상태 확인 정보: 없는 값마다 REQUIRED, 미래 확인 시각은 UNSUPPORTED_VALUE (plasurf-docs #104)
+  // 영업 상태 확인 정보: 없는 값마다 REQUIRED (미래 확인 시각은 requestErrors에서 거절)
   const business = businessVerificationProblem({
     status: next.businessStatus,
     previousStatus: previous?.businessStatus ?? null,
@@ -208,25 +275,19 @@ function validate(
     verificationProvided: write.businessStatusSource !== undefined || write.businessStatusVerifiedAt !== undefined,
     now,
   });
-  if (business === 'FUTURE_DATETIME') push('businessStatusVerifiedAt', 'UNSUPPORTED_VALUE');
-  else if (business) {
+  if (business && business !== 'FUTURE_DATETIME') {
     // 상태를 바꾸는데 확인 정보를 새로 보내지 않았으면 둘 다 없는 것으로 본다.
     const sent = write.businessStatusSource !== undefined || write.businessStatusVerifiedAt !== undefined;
     if (!sent || !next.businessStatusSource) push('businessStatusSource', 'REQUIRED');
     if (!sent || !next.businessStatusVerifiedAt) push('businessStatusVerifiedAt', 'REQUIRED');
   }
 
-  // 개업일과 출처: 한쪽만 남으면 값이 없는 쪽에 REQUIRED. 미래 개업일은 계약이 거절하지 않으므로 서버(mock)는 받는다.
+  // 개업일과 출처: 변경 후 한쪽만 남으면 값이 없는 쪽에 REQUIRED
   if (!!next.openedOn !== !!next.openingSource) push(next.openedOn ? 'openingSource' : 'openedOn', 'REQUIRED');
 
-  // 사진: 최대 5장, 같은 사진·업로드 중복 불가, photoId는 이 장소에 연결된 사진만
-  if (write.photos) {
-    if (write.photos.length > PLACE_PHOTO_MAX) push('photos', 'TOO_MANY');
-    const keys = write.photos.map((p) => ('photoId' in p ? `p:${p.photoId}` : `u:${p.uploadId}`));
-    if (new Set(keys).size !== keys.length) push('photos', 'DUPLICATE');
-    for (const item of write.photos) {
-      if ('photoId' in item && !previous?.photoIds.includes(item.photoId)) push('photos', 'UNKNOWN_PHOTO');
-    }
+  // photoId는 이 장소에 연결된 사진만
+  for (const item of write.photos ?? []) {
+    if ('photoId' in item && !previous?.photoIds.includes(item.photoId)) push('photos', 'UNKNOWN_PHOTO');
   }
   return errors;
 }
@@ -253,8 +314,8 @@ export function createPlacesApi(store: MockStore, processImage: ImageProcessor, 
 
   function save(next: Draft, write: PlaceWrite, previous: MockPlaceRecord | null): MockPlaceRecord {
     const state = store.getState();
-    const errors = validate(next, write, previous, state, now());
-    if (errors.length) throw new ApiError(400, 'PLACE_INVALID', '입력값을 확인해 주세요.', { fieldErrors: errors });
+    const errors = stateErrors(next, write, previous, state, now());
+    if (errors.length) throw invalid(errors);
 
     // 새 사진은 만료되지 않은 ready 업로드만 연결할 수 있다.
     const newPhotos: MockPhotoRecord[] = [];
@@ -344,6 +405,19 @@ export function createPlacesApi(store: MockStore, processImage: ImageProcessor, 
     async create(write: PlaceWrite): Promise<AdminPlace> {
       await store.respond();
       requirePermission(store, 'places:manage');
+      // 등록 필수 필드 누락은 요청 형식 오류(fieldErrors 없음)
+      if (
+        write.name === undefined ||
+        write.position == null ||
+        write.position.latitude == null ||
+        write.position.longitude == null ||
+        write.categoryCodes === undefined ||
+        write.primaryCategoryCode === undefined
+      ) {
+        throw validationFailed();
+      }
+      const errors = requestErrors(write, now());
+      if (errors.length) throw invalid(errors);
       const empty: Draft = {
         name: '',
         latitude: null,
@@ -371,13 +445,15 @@ export function createPlacesApi(store: MockStore, processImage: ImageProcessor, 
     async update(placeId: string, write: PlaceWrite & { expectedVersion?: string }): Promise<AdminPlace> {
       await store.respond();
       requirePermission(store, 'places:manage');
+      // 요청 형식 → 본문만으로 판단할 수 있는 값 오류 → 장소 조회 → 편집 버전 → 저장 상태가 필요한 검증
+      if (!write.expectedVersion) throw validationFailed();
+      if (write.position && (write.position.latitude == null || write.position.longitude == null)) {
+        throw validationFailed();
+      }
+      const errors = requestErrors(write, now());
+      if (errors.length) throw invalid(errors);
       const previous = store.getState().places.find((p) => p.id === placeId);
       if (!previous) throw notFound();
-      if (!write.expectedVersion) {
-        throw new ApiError(400, 'PLACE_INVALID', '입력값을 확인해 주세요.', {
-          fieldErrors: [{ field: 'expectedVersion', code: 'REQUIRED' }],
-        });
-      }
       if (write.expectedVersion !== String(previous.version ?? 1)) {
         throw new ApiError(409, 'PLACE_VERSION_CONFLICT', '다른 관리자가 먼저 이 장소를 수정했습니다.');
       }

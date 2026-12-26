@@ -24,7 +24,12 @@ import {
   type BusinessStatus,
   type PlaceRegion,
 } from '../../domain/place';
-import { LOCATION_DETAIL_MAX_LENGTH, PLACE_DESCRIPTION_MAX_LENGTH, todayInKorea } from '../../domain/placeRules';
+import {
+  LOCATION_DETAIL_MAX_LENGTH,
+  PLACE_DESCRIPTION_MAX_LENGTH,
+  PLACE_NAME_MAX_LENGTH,
+  todayInKorea,
+} from '../../domain/placeRules';
 import { textLength } from '../../domain/text';
 import { useCategories, useLabels } from '../taxonomy/queries';
 import { MapPicker } from './MapPicker';
@@ -63,7 +68,13 @@ export function BasicInfoSection({ form }: SectionProps) {
   const { register, formState } = form;
   return (
     <Section title="기본 정보">
-      <TextInput label="장소 이름" withAsterisk {...register('name')} error={formState.errors.name?.message} />
+      <TextInput
+        label="장소 이름"
+        withAsterisk
+        description={`${textLength(form.watch('name'))}/${PLACE_NAME_MAX_LENGTH}자`}
+        {...register('name')}
+        error={formState.errors.name?.message}
+      />
       <Textarea
         label="장소 소개"
         placeholder="장소의 분위기나 특징을 일반 텍스트로 적습니다."
@@ -347,13 +358,15 @@ export function BusinessStatusSection({ form, original }: SectionProps) {
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <TextInput
           label="확인 출처"
-          placeholder="현장 확인, 구청 공지, 전화 확인 등"
+          placeholder="예: 매장 안내문 현장 확인 — 12월 31일까지 휴업"
+          description="출처 유형과 확인한 내용을 적습니다. 실제 적용일과 공개 근거 링크를 알면 함께 남깁니다."
           withAsterisk={verificationRequired}
           {...register('businessStatusSource')}
           error={formState.errors.businessStatusSource?.message}
         />
         <TextInput
           label="확인 시각 (한국 시간)"
+          description="근거를 확인한 시각입니다. 실제 적용일은 출처에 적습니다."
           type="datetime-local"
           withAsterisk={verificationRequired}
           {...register('businessStatusVerifiedAt')}

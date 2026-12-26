@@ -20,12 +20,17 @@ export function normalizeOptionalText(value: string | null | undefined): string 
 }
 
 /**
- * 도로명·지번 주소 정규화 (policies/product-policy.md#주소-정규화)
- * NFC → 앞뒤 공백 제거 → 내부의 연속 공백 문자를 일반 공백(U+0020) 한 칸으로. 비면 null.
+ * 도로명·지번 주소 정규화 (policies/product-policy.md#주소-정규화, plasurf-docs #112)
+ * NFC → 앞뒤 공백 제거 → 내부 공백 구간을 일반 공백(U+0020) 한 칸으로. 비면 null.
+ * 공백은 유니코드 White_Space 속성으로 판정한다(U+00A0·U+0085 포함, U+FEFF 제외). JS의 \s·trim()과 다르다.
  */
 export function normalizeAddress(value: string | null | undefined): string | null {
-  const normalized = normalizeOptionalText(value);
-  return normalized === null ? null : normalized.replace(/\s+/gu, ' ');
+  if (value == null) return null;
+  const normalized = value
+    .normalize('NFC')
+    .replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '')
+    .replace(/\p{White_Space}+/gu, ' ');
+  return normalized === '' ? null : normalized;
 }
 
 /**

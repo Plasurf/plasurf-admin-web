@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlaceWrite } from '../../domain/place';
+import { todayInKorea } from '../../domain/placeRules';
 import { ApiError } from '../errors';
 import { ImageRejectedError } from './imageProcessing';
 import { MOCK_PASSWORD, createMockBackend } from './mockBackend';
@@ -193,9 +194,70 @@ describe('mock 장소 등록·수정', () => {
     expect(noSource.fieldErrors).toEqual([{ field: 'openingSource', code: 'REQUIRED' }]);
     const noDate = await failure(backend.places.create({ ...NEW_PLACE, openingSource: '공지' }));
     expect(noDate.fieldErrors).toEqual([{ field: 'openedOn', code: 'REQUIRED' }]);
-    // 미래 개업일은 계약이 거절하지 않는다(화면만 막는다).
-    const future = await backend.places.create({ ...NEW_PLACE, openedOn: '2999-01-01', openingSource: '공지' });
-    expect(future.openedOn).toBe('2999-01-01');
+  });
+
+  it('개업일은 한국 날짜 기준 오늘까지만. 늦으면 openedOn UNSUPPORTED_VALUE (plasurf-docs #110)', async () => {
+    const backend = await signedIn();
+    const future = await failure(
+      backend.places.create({ ...NEW_PLACE, openedOn: '2999-01-01', openingSource: '개업 예정 공지' }),
+    );
+    expect(future.fieldErrors).toEqual([{ field: 'openedOn', code: 'UNSUPPORTED_VALUE' }]);
+    const today = await backend.places.create({ ...NEW_PLACE, openedOn: todayInKorea(), openingSource: '현장 확인' });
+    expect(today.openedOn).toBe(todayInKorea());
+  });
+
+  it('등록 필수 필드 누락은 VALIDATION_FAILED, fieldErrors 없음 (plasurf-docs #110)', async () => {
+    const backend = await signedIn();
+    const { position: _position, ...noPosition } = NEW_PLACE;
+    const { primaryCategoryCode: _primary, ...noPrimary } = NEW_PLACE;
+    for (const write of [noPosition, noPrimary]) {
+      const error = await failure(backend.places.create(write as PlaceWrite));
+      expect([error.code, error.fieldErrors]).toEqual(['VALIDATION_FAILED', []]);
+    }
+  });
+
+  it('이름은 정규화 후 1~100자. 넘으면 name TOO_LONG (plasurf-docs #112)', async () => {
+    const backend = await signedIn();
+    await backend.places.create({ ...NEW_PLACE, name: ` ${'😀'.repeat(100)} ` });
+    const error = await failure(backend.places.create({ ...NEW_PLACE, name: '😀'.repeat(101) }));
+    expect(error.fieldErrors).toEqual([{ field: 'name', code: 'TOO_LONG' }]);
+  });
+
+  it('분류 코드 반복은 DUPLICATE, 형식이 틀린 코드는 UNSUPPORTED_VALUE, 없는 영업 상태는 UNSUPPORTED_VALUE', async () => {
+    const backend = await signedIn();
+    const error = await failure(
+      backend.places.create({
+        ...NEW_PLACE,
+        categoryCodes: ['cafe', 'cafe'],
+        labelCodes: ['Bad-Code'],
+        businessStatus: 'unknown' as PlaceWrite['businessStatus'],
+      }),
+    );
+    expect(error.fieldErrors).toEqual([
+      { field: 'categoryCodes', code: 'DUPLICATE' },
+      { field: 'labelCodes', code: 'UNSUPPORTED_VALUE' },
+      { field: 'businessStatus', code: 'UNSUPPORTED_VALUE' },
+    ]);
+  });
+
+  it('저장된 영업 상태 확인 정보는 null로 지울 수 없다. 비어 있으면 null을 보내도 된다 (plasurf-docs #112)', async () => {
+    const backend = await signedIn();
+    // 영업 중이면서 확인 기록이 있는 장소: 상태 규칙이 아니라 '기록 삭제 금지' 규칙으로 거절돼야 한다.
+    const verified = await backend.places.create({
+      ...NEW_PLACE,
+      businessStatusSource: '현장 확인',
+      businessStatusVerifiedAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    const error = await failure(
+      patch(backend, verified.place.id, { businessStatusSource: null, businessStatusVerifiedAt: null }),
+    );
+    expect(error.fieldErrors).toEqual([
+      { field: 'businessStatusSource', code: 'REQUIRED' },
+      { field: 'businessStatusVerifiedAt', code: 'REQUIRED' },
+    ]);
+    const created = await backend.places.create(NEW_PLACE);
+    const kept = await patch(backend, created.place.id, { businessStatusSource: null, businessStatusVerifiedAt: null });
+    expect(kept.businessStatusSource).toBeNull();
   });
 });
 
@@ -585,7 +647,20 @@ describe('mock 장소 편집 버전 (PATCH expectedVersion)', () => {
     const backend = await signedIn();
     const created = await backend.places.create(NEW_PLACE);
     const error = await failure(backend.places.update(created.place.id, { name: 'A' }));
-    expect(error.fieldErrors).toContainEqual({ field: 'expectedVersion', code: 'REQUIRED' });
+    // 필수 필드 누락은 요청 형식 오류: VALIDATION_FAILED, fieldErrors 없음 (plasurf-docs #110)
+    expect([error.status, error.code, error.fieldErrors]).toEqual([400, 'VALIDATION_FAILED', []]);
+  });
+
+  it('본문만으로 판단할 수 있는 값 오류는 편집 버전보다 먼저, 저장 상태가 필요한 오류는 버전 뒤에 검사한다', async () => {
+    const backend = await signedIn();
+    const created = await backend.places.create(NEW_PLACE);
+    const stale = { expectedVersion: 'stale' };
+    const blank = await failure(backend.places.update(created.place.id, { ...stale, name: '   ' }));
+    expect([blank.code, blank.fieldErrors]).toEqual(['PLACE_INVALID', [{ field: 'name', code: 'REQUIRED' }]]);
+    const unknownPhoto = await failure(
+      backend.places.update(created.place.id, { ...stale, photos: [{ photoId: 'not-linked' }] }),
+    );
+    expect(unknownPhoto.code).toBe('PLACE_VERSION_CONFLICT');
   });
 
   it('다른 관리자 수정 흉내는 버전을 올린다', async () => {
