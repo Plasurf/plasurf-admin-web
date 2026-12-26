@@ -66,3 +66,4 @@ pnpm dev        # http://localhost:5173
 | [프로토타입 가정](docs/prototype-assumptions.md) | 화면별로 정한 동작과 아직 없는 기능 |
 | [API 계약 반영 현황](docs/api-contract.md) | 관리자 API 계약 중 반영한 내용, 맞지 않는 부분, 회원 웹과 다른 점 |
 | [디자인 기준](docs/design-system.md) | 색·글자·모서리·아이콘·로고 기준과 브랜드 에셋 출처 |
+| [작업 흐름](docs/workflow.md) | 브랜치·커밋·PR·머지 규칙, CI, 에이전트 권한 |
