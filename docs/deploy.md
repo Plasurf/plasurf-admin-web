@@ -87,9 +87,9 @@ gcloud run services update-traffic plasurf-admin-web --region=asia-northeast3 --
 | 환경 `production` | 필수 승인자: 저장소 관리자 2명 중 한 명. 자기 승인 방지 끔. `v*` 태그에서만 배포 |
 | 저장소 변수 | `GCP_IMAGE_PUSH`(`true`면 main에서 이미지 업로드), `KAKAO_MAP_APP_KEY` |
 | 저장소 비밀값 | `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_IMAGE_PUSH_ACCOUNT`, `GCP_IMAGE_REPOSITORY` |
-| `production` 환경 비밀값 | `GCP_DEPLOY_ACCOUNT`, `GCP_PROJECT_ID` (승인된 배포 잡만 읽는다) |
+| `production` 환경 비밀값 | `GCP_DEPLOY_ACCOUNT` (승인된 배포 잡만 읽는다) |
 
-비밀값의 값은 plasurf-infra Terraform 출력에서 받는다. 프로젝트 ID는 공개 로그에 찍히지 않게 비밀값으로만 다루고, 인증 액션의 환경 변수 내보내기를 끈다.
+비밀값의 값은 plasurf-infra Terraform 출력에서 받는다. 배포 잡은 프로젝트 ID를 `GCP_IMAGE_REPOSITORY` 주소에서 꺼내 로그에서 가리고, 인증 액션의 환경 변수 내보내기를 끈다. 프로젝트 ID가 공개 로그에 찍히지 않게 하기 위해서다.
 
 ## plasurf-infra에 필요한 것
 
