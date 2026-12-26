@@ -92,16 +92,47 @@ describe('mock 장소 등록·수정', () => {
     expect((await backend.places.create(NEW_PLACE)).place.region).toBeNull();
   });
 
-  it('대표 카테고리는 고른 카테고리 중 하나여야 한다', async () => {
+  it('대표 카테고리가 고른 카테고리에 없으면 primaryCategoryCode UNSUPPORTED_VALUE', async () => {
     const backend = await signedIn();
     const error = await failure(backend.places.create({ ...NEW_PLACE, primaryCategoryCode: 'bar' }));
-    expect(error.fieldErrors).toContainEqual({ field: 'primaryCategoryCode', code: 'NOT_SELECTED' });
+    expect(error.fieldErrors).toContainEqual({ field: 'primaryCategoryCode', code: 'UNSUPPORTED_VALUE' });
   });
 
-  it('휴업·폐업은 확인 출처와 시각이 필요하다', async () => {
+  it('없는 분류는 categoryCodes·labelCodes UNSUPPORTED_VALUE', async () => {
+    const backend = await signedIn();
+    const error = await failure(
+      backend.places.create({ ...NEW_PLACE, categoryCodes: ['cafe', 'nope'], labelCodes: ['nope_label'] }),
+    );
+    expect(error.fieldErrors).toEqual([
+      { field: 'categoryCodes', code: 'UNSUPPORTED_VALUE' },
+      { field: 'labelCodes', code: 'UNSUPPORTED_VALUE' },
+    ]);
+  });
+
+  it('휴업·폐업에 확인 정보가 없으면 출처와 시각 각각 REQUIRED', async () => {
     const backend = await signedIn();
     const error = await failure(backend.places.create({ ...NEW_PLACE, businessStatus: 'closed' }));
-    expect(error.fieldErrors).toContainEqual({ field: 'businessStatusSource', code: 'VERIFICATION_REQUIRED' });
+    expect(error.fieldErrors).toEqual([
+      { field: 'businessStatusSource', code: 'REQUIRED' },
+      { field: 'businessStatusVerifiedAt', code: 'REQUIRED' },
+    ]);
+  });
+
+  it('확인 정보는 없는 쪽만 REQUIRED, 미래 확인 시각은 UNSUPPORTED_VALUE', async () => {
+    const backend = await signedIn();
+    const noTime = await failure(
+      backend.places.create({ ...NEW_PLACE, businessStatus: 'closed', businessStatusSource: '현장 확인' }),
+    );
+    expect(noTime.fieldErrors).toEqual([{ field: 'businessStatusVerifiedAt', code: 'REQUIRED' }]);
+    const future = await failure(
+      backend.places.create({
+        ...NEW_PLACE,
+        businessStatus: 'closed',
+        businessStatusSource: '현장 확인',
+        businessStatusVerifiedAt: new Date(Date.now() + 3_600_000).toISOString(),
+      }),
+    );
+    expect(future.fieldErrors).toEqual([{ field: 'businessStatusVerifiedAt', code: 'UNSUPPORTED_VALUE' }]);
   });
 
   it('상태를 바꿀 때 새 확인 정보 없이 기존 출처만으로는 바꿀 수 없다', async () => {
@@ -109,6 +140,10 @@ describe('mock 장소 등록·수정', () => {
     const closed = (await backend.places.search({ businessStatus: 'closed' })).items[0]!;
     const error = await failure(patch(backend, closed.id, { businessStatus: 'operating' }));
     expect(error.code).toBe('PLACE_INVALID');
+    expect(error.fieldErrors).toEqual([
+      { field: 'businessStatusSource', code: 'REQUIRED' },
+      { field: 'businessStatusVerifiedAt', code: 'REQUIRED' },
+    ]);
     const reopened = await patch(backend, closed.id, {
       businessStatus: 'operating',
       businessStatusSource: '재영업 현장 확인',
@@ -152,14 +187,15 @@ describe('mock 장소 등록·수정', () => {
     expect(created.place.description).toBe('이모지 😀');
   });
 
-  it('개업일은 출처와 함께, 미래 날짜는 받지 않는다', async () => {
+  it('개업일과 출처는 함께. 한쪽만 있으면 값이 없는 쪽이 REQUIRED', async () => {
     const backend = await signedIn();
-    const pair = await failure(backend.places.create({ ...NEW_PLACE, openedOn: '2026-01-01' }));
-    expect(pair.fieldErrors).toContainEqual({ field: 'openedOn', code: 'OPENING_PAIR_REQUIRED' });
-    const future = await failure(
-      backend.places.create({ ...NEW_PLACE, openedOn: '2999-01-01', openingSource: '공지' }),
-    );
-    expect(future.fieldErrors).toContainEqual({ field: 'openedOn', code: 'FUTURE_DATE' });
+    const noSource = await failure(backend.places.create({ ...NEW_PLACE, openedOn: '2026-01-01' }));
+    expect(noSource.fieldErrors).toEqual([{ field: 'openingSource', code: 'REQUIRED' }]);
+    const noDate = await failure(backend.places.create({ ...NEW_PLACE, openingSource: '공지' }));
+    expect(noDate.fieldErrors).toEqual([{ field: 'openedOn', code: 'REQUIRED' }]);
+    // 미래 개업일은 계약이 거절하지 않는다(화면만 막는다).
+    const future = await backend.places.create({ ...NEW_PLACE, openedOn: '2999-01-01', openingSource: '공지' });
+    expect(future.openedOn).toBe('2999-01-01');
   });
 });
 
@@ -360,9 +396,15 @@ describe('mock 분류', () => {
     const error = await failure(
       backend.places.create({ ...NEW_PLACE, categoryCodes: ['dessert'], primaryCategoryCode: 'dessert' }),
     );
-    expect(error.fieldErrors).toContainEqual({ field: 'categoryCodes', code: 'INACTIVE' });
+    expect(error.fieldErrors).toEqual([
+      { field: 'categoryCodes', code: 'UNSUPPORTED_VALUE' },
+      { field: 'primaryCategoryCode', code: 'UNSUPPORTED_VALUE' },
+    ]);
     const kept = await patch(backend, target.id, { name: '오후의 여백 2' });
     expect(kept.place.categories.map((c) => c.code)).toContain('dessert');
+    // 붙어 있던 중지 카테고리는 유지할 수 있지만 새 대표로 지정할 수는 없다.
+    const primary = await failure(patch(backend, target.id, { primaryCategoryCode: 'dessert' }));
+    expect(primary.fieldErrors).toEqual([{ field: 'primaryCategoryCode', code: 'UNSUPPORTED_VALUE' }]);
   });
 
   it('장소 검색을 대표 카테고리로 거른다', async () => {

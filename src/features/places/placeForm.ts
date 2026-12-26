@@ -310,18 +310,34 @@ export function toPlaceWrite(values: PlaceFormValues, original: AdminPlace | nul
 /** 서버 fieldErrors의 필드를 폼 필드로 바꾼다. */
 export const PLACE_FIELD_MAP: Record<string, keyof PlaceFormValues> = { position: 'latitude' };
 
+/**
+ * 서버 fieldErrors의 문구. 계약(design/api/admin.md#장소-등록수정-입력과-응답, plasurf-docs #104)의 field·code 조합으로 고른다.
+ * 화면이 제출 전에 막지 못한 경우(다른 관리자가 분류를 중지함, 기기 시계 차이 등)에 보인다.
+ */
 export function placeErrorMessage(field: string, code: string): string {
-  if (code in BUSINESS_MESSAGES) return BUSINESS_MESSAGES[code]!;
-  if (code in OPENING_MESSAGES) return OPENING_MESSAGES[code]!;
   if (code === UNSTORABLE_CHAR_CODE)
     return field === 'photos' ? `사진 출처에 ${UNSTORABLE_CHAR_MESSAGE}` : UNSTORABLE_CHAR_MESSAGE;
+  switch (`${field}:${code}`) {
+    case 'businessStatusSource:REQUIRED':
+      return '영업 상태를 바꾸거나 휴업·폐업으로 둘 때는 확인 출처가 필요합니다.';
+    case 'businessStatusVerifiedAt:REQUIRED':
+      return '영업 상태를 바꾸거나 휴업·폐업으로 둘 때는 확인 시각이 필요합니다.';
+    case 'businessStatusVerifiedAt:UNSUPPORTED_VALUE':
+      return BUSINESS_MESSAGES.FUTURE_DATETIME!;
+    case 'openedOn:REQUIRED':
+    case 'openingSource:REQUIRED':
+      return OPENING_MESSAGES.OPENING_PAIR_REQUIRED!;
+    case 'categoryCodes:UNSUPPORTED_VALUE':
+    case 'labelCodes:UNSUPPORTED_VALUE':
+      return '없거나 사용 중지된 분류는 새로 붙일 수 없습니다. 분류 목록을 다시 확인해 주세요.';
+    case 'primaryCategoryCode:UNSUPPORTED_VALUE':
+      return '대표 카테고리는 고른 카테고리 중 사용 중인 것으로 정해 주세요.';
+  }
+  // 그 밖의 코드. description의 TOO_LONG 말고는 계약에 코드가 없어 웹이 가정한 것이다(docs/api-contract.md).
   if (code === 'TOO_MANY') return `사진은 최대 ${PLACE_PHOTO_MAX}장입니다.`;
   if (code === 'DUPLICATE') return '같은 사진이 두 번 들어 있습니다.';
   if (code === 'UNKNOWN_PHOTO')
     return '이 장소에 연결되지 않은 사진이 있습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.';
-  if (code === 'INACTIVE') return '사용 중지된 분류는 새로 붙일 수 없습니다.';
-  if (code === 'UNKNOWN_CODE') return '없는 분류입니다.';
-  if (code === 'NOT_SELECTED') return '고른 카테고리 중 대표를 하나 정해 주세요.';
   if (code === 'TOO_LONG') {
     const max = field === 'description' ? PLACE_DESCRIPTION_MAX_LENGTH : LOCATION_DETAIL_MAX_LENGTH;
     return `${max}자 이하로 입력해 주세요.`;
