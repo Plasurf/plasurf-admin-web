@@ -38,10 +38,10 @@ docker build -t plasurf-admin-web:local .
 
 ## 이미지 빌드
 
-CI(`.github/workflows/ci.yml`)의 **이미지 빌드** 잡이 맡는다.
+검사와 업로드를 나눈다. GCP 이미지 업로드 권한은 업로드만 하는 `image.yml`에만 준다.
 
-- PR과 `main`: 다른 검사가 모두 통과하면 이미지를 빌드하고 서빙 규칙 검사(`smoke-test-image.sh`)를 돈다. 필수 상태 검사다.
-- `main`에서 저장소 변수 `GCP_IMAGE_PUSH`가 `true`면 Artifact Registry에 `admin-web:<전체 커밋 SHA>`로 올린다(`push-image.sh`). 같은 커밋의 이미지가 이미 있으면 다시 올리지 않는다.
+- **CI의 이미지 빌드 잡**(`ci.yml`, PR과 `main`): 다른 검사가 모두 통과하면 이미지를 빌드하고 서빙 규칙 검사(`smoke-test-image.sh`)를 돈다. 필수 상태 검사다. 올리지 않는다.
+- **이미지 워크플로**(`image.yml`): `main` push로 돈 CI가 성공하면(`workflow_run`) 그 커밋을 받아 다시 빌드·검사하고, Artifact Registry에 `admin-web:<전체 커밋 SHA>`로 올린다(`push-image.sh`). 저장소 변수 `GCP_IMAGE_PUSH`가 `true`일 때만 돈다. 같은 커밋의 이미지가 이미 있으면 다시 올리지 않는다.
 - 올린 이미지의 digest는 그 커밋의 **커밋 상태** `이미지 digest`(설명에 digest)로 기록한다. 배포 워크플로가 승인 전에 GCP 권한 없이 이 값을 읽는다.
 
 ## 운영 배포
@@ -95,7 +95,7 @@ gcloud run services update-traffic plasurf-admin-web --region=asia-northeast3 --
 
 이 저장소의 워크플로가 동작하려면 plasurf-infra에 다음이 있어야 한다.
 
-- 이미지 업로드 계정의 허용 워크플로에 `Plasurf/plasurf-admin-web/.github/workflows/ci.yml@refs/heads/main`
+- 이미지 업로드 계정의 허용 워크플로에 `Plasurf/plasurf-admin-web/.github/workflows/image.yml@refs/heads/main`
 - 배포 계정: `plasurf-admin-web` 서비스 배포 권한, 런타임 서비스 계정 사용 권한, 이미지 저장소 읽기. GitHub OIDC에서 이 저장소의 `production` 환경 잡만 이 계정을 쓸 수 있다.
 - Cloud Run `plasurf-admin-web`의 컨테이너 이미지를 Terraform이 되돌리지 않게 한다(이미지는 배포 워크플로가 관리).
 - 위 값의 Terraform 출력

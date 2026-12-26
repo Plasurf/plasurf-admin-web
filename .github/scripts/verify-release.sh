@@ -28,11 +28,11 @@ for name in "${required[@]}"; do
   [ "$conclusion" = success ] || die "필수 검사 '$name' 결과가 success가 아니다: ${conclusion:-없음}"
 done
 
-# 이미지 digest: CI의 이미지 빌드 잡이 GitHub Actions 이름으로 남긴 커밋 상태에서 읽는다.
+# 이미지 digest: image.yml이 GitHub Actions 이름으로 남긴 커밋 상태에서 읽는다.
 digest=$(gh api "repos/$repo/commits/$sha/statuses?per_page=100" \
   --jq '[.[] | select(.context == "이미지 digest" and .state == "success" and .creator.login == "github-actions[bot]")][0].description // ""') \
   || die "이미지 digest를 읽지 못했다"
-[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || die "이 커밋의 이미지 digest가 없다. main CI의 이미지 빌드 잡이 이미지를 올렸는지 확인한다"
+[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || die "이 커밋의 이미지 digest가 없다. main CI 성공 뒤 image.yml이 이미지를 올렸는지 확인한다"
 
 joined=$(printf '%s, ' "${required[@]}"); joined=${joined%, }
 previous=$(git tag --list 'v*' --sort=-v:refname --merged "$sha" | grep -vx "$tag" | head -1 || true)

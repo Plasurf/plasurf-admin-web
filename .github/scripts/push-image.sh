@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 검사를 통과한 이미지(admin-web:candidate)를 전체 커밋 SHA 태그로 올리고 digest를 기록한다.
+# image.yml에서 실행. 서빙 규칙 검사를 통과한 이미지(admin-web:candidate)를 전체 커밋 SHA 태그로 올리고 digest를 기록한다.
 # 기록: 커밋 상태 "이미지 digest"(설명에 digest). 운영 배포 워크플로가 GCP 권한 없이 이 값을 읽어 승인 화면에 보여준다.
 # 사용: .github/scripts/push-image.sh <이미지 주소(태그 제외)> <커밋 SHA>
 # 환경 변수: TOKEN(Artifact Registry 접근 토큰), GH_TOKEN, GITHUB_REPOSITORY
