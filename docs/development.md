@@ -1,6 +1,6 @@
 # 개발 가이드
 
-실행 방법, mock 백엔드, 코드 구조, 테스트를 정리한다.
+실행 방법, mock 백엔드, 테스트를 정리한다. 코드 구조는 [구조](architecture.md), 작업 규칙은 [작업 흐름](workflow.md)에 있다.
 
 ## 실행
 
@@ -55,25 +55,7 @@ http 빌드에는 mock 코드(가짜 서버·시드·개발 패널)가 들어가
 
 ## 구조
 
-```
-src/
-  domain/            도메인 타입과 규칙: 권한, 공통 입력 기준(text), 비밀번호, 장소·분류 규칙
-  clients/
-    ports/           화면이 의존하는 클라이언트 인터페이스 (AdminClients: auth·adminAccounts·dashboard·places·moderation·taxonomy)
-    mock/            메모리 백엔드: store(상태) + authApi·adminsApi·placesApi·taxonomyApi·moderationApi, seed, 지오코딩 흉내
-                     인증 공통 규칙은 authSession(세션 확인·권한)·authTokens(링크·초대 발송)·adminRoles(역할 이력)·loginThrottle(로그인 실패 제한)
-    http/            관리 API 구현: request(요청·공통 오류 → ApiError), httpClients(경로·쿼리·본문)
-    errors.ts        공통 오류 계약을 본뜬 ApiError
-    index.ts         VITE_API_MODE에 따라 구현을 고르고, mock은 필요할 때만 불러온다
-  features/auth/     세션 조회·만료 처리, 라우트 가드, 로그인·로그아웃, 재설정·초대 수락
-  features/places/   장소 검색·등록·수정, 카카오 지도 위치 선택
-  features/taxonomy/ 카테고리·레이블 관리
-  features/admins/   관리자 목록(요약)·초대, 상세(초대 링크 재발급·역할 부여/해제·권한 요약)
-  features/moderation/ 대상별 신고·신고 내용·신고 대상·조치 작성·적용 중인 제한
-  components/        공용 UI (페이지 헤더, 조회 상태, 이탈 확인, 서버 필드 오류 매핑)
-  app/               라우터, 레이아웃, 메뉴, 홈·상태 화면, QueryClient
-  dev/               mock 설정(mockSetup)과 mock 전용 개발 패널
-```
+계층과 디렉터리, 서버 구현을 고르는 방식은 [구조](architecture.md)에 있다.
 
 ## E2E 테스트
 

@@ -15,7 +15,7 @@
 ```text
 fix(mock): 비밀번호 재설정 뒤 이메일 단위 로그인 제한 초기화
 
-- 근거: plasurf-docs design/authentication.md#관리자-비밀번호-재설정
+- 재설정 성공 시 계정 단위 실패 집계를 지운다(plasurf-docs #70)
 ```
 
 | type | 쓰는 경우 |
