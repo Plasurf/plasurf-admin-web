@@ -1,3 +1,5 @@
+# check=skip=SecretsUsedInArgOrEnv
+# ↑ VITE_KAKAO_MAP_APP_KEY는 브라우저 번들에 그대로 들어가는 공개 키라 비밀값 경고를 끈다. 비밀값은 이 이미지에 넣지 않는다.
 # 관리자 웹 운영 이미지. 관리 API(같은 출처의 /api/v1)에 붙는 http 모드로 빌드하고 nginx로 정적 파일을 서빙한다.
 # 로드밸런서가 관리자 도메인의 /api/*는 관리 API로, 그 밖의 경로는 이 이미지(Cloud Run plasurf-admin-web)로 보낸다.
 # 근거: docs/deploy.md
