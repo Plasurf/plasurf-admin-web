@@ -1,0 +1,84 @@
+# 머지 전 필수 검사. main 룰셋이 아래 잡 이름(name)을 필수 상태 검사로 요구하므로 이름을 바꾸면 룰셋도 고친다.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  co-author:
+    name: Co-Authored-By 검사
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      # PR은 기준 브랜치에 없는 커밋, push는 이번에 들어온 커밋만 본다 (docs/workflow.md "커밋 메시지").
+      - name: 검사
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            range="$BASE_SHA..$HEAD_SHA"
+          elif [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+            range="$AFTER^..$AFTER"
+          else
+            range="$BEFORE..$AFTER"
+          fi
+          .github/scripts/check-co-author.sh "$range"
+
+  check:
+    name: 검사와 빌드
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # pnpm 버전은 package.json의 packageManager를 따른다.
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm format:check
+      - run: pnpm test
+      - name: mock 빌드
+        run: pnpm exec vite build --outDir dist-mock
+      - name: http 빌드
+        run: pnpm exec vite build --outDir dist-http
+        env:
+          VITE_API_MODE: http
+      - run: .github/scripts/check-http-bundle.sh dist-http
+
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # playwright.config.ts는 설치된 Google Chrome(channel: chrome)을 쓴다. ubuntu-latest 러너에 기본으로 있다.
+      - run: pnpm test:e2e
+      - name: 실패 기록 올리기
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: playwright-test-results
+          path: test-results/
+          retention-days: 7
