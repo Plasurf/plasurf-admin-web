@@ -54,7 +54,7 @@ docker build -t plasurf-admin-web:local .
    - 그 커밋의 필수 검사 4개(Co-Authored-By 검사, 검사와 빌드, E2E, 이미지 빌드)가 success
    - 그 커밋의 `이미지 digest` 상태가 있다
    - 통과하면 승인자가 볼 요약(태그, 커밋, digest, DB 변경 없음, 이전 릴리스, 변경 내용 링크)을 남긴다.
-2. **운영 배포** 잡: GitHub `production` 환경의 필수 승인자 중 한 명이 승인해야 시작한다. 배포 전 리비전(롤백 대상)을 기록하고, `admin-web@<digest>`로 `gcloud run deploy`한다. 새로 빌드하지 않는다.
+2. **운영 배포** 잡: GitHub `production` 환경의 필수 승인자 중 한 명이 승인해야 시작한다. 트래픽 100%를 받던 리비전(롤백 대상)을 기록하고, `admin-web@<digest>`로 서비스 이미지를 바꾼 뒤 트래픽을 최신 리비전으로 옮긴다(`gcloud run services update`, `update-traffic --to-latest`). 롤백으로 트래픽을 고정해 둔 상태여도 새 리비전이 100%를 받는다. 새로 빌드하지 않는다.
 
 관리자 웹은 DB를 쓰지 않으므로 마이그레이션 단계가 없다.
 
@@ -89,7 +89,11 @@ gcloud run services update-traffic plasurf-admin-web --region=asia-northeast3 --
 | 저장소 비밀값 | `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_IMAGE_PUSH_ACCOUNT`, `GCP_IMAGE_REPOSITORY` |
 | `production` 환경 비밀값 | `GCP_DEPLOY_ACCOUNT` (승인된 배포 잡만 읽는다) |
 
-비밀값의 값은 plasurf-infra Terraform 출력에서 받는다. 배포 잡은 프로젝트 ID를 `GCP_IMAGE_REPOSITORY` 주소에서 꺼내 로그에서 가리고, 인증 액션의 환경 변수 내보내기를 끈다. 프로젝트 ID가 공개 로그에 찍히지 않게 하기 위해서다.
+비밀값의 값은 plasurf-infra Terraform 출력에서 받는다. 배포 잡은 프로젝트 ID와 번호가 공개 로그에 찍히지 않게 한다.
+
+- 프로젝트 ID는 `GCP_IMAGE_REPOSITORY` 주소에서 꺼내 로그에서 가린다.
+- 인증 액션은 자격 증명 파일과 환경 변수를 만들지 않고 15분짜리 액세스 토큰만 받는다. gcloud에는 이 토큰을 `--access-token-file`로 직접 넘긴다. 환경 변수를 내보내지 않으면 gcloud가 자격 증명을 찾지 못하기 때문이다.
+- 서비스 주소에는 프로젝트 번호가 들어갈 수 있어 gcloud의 변경 명령 출력을 숨긴다. 실패하면 주소를 가리고 보여 준다.
 
 ## plasurf-infra에 필요한 것
 
