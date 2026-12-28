@@ -387,11 +387,12 @@ export function OpeningSection({ form }: SectionProps) {
   return (
     <Section
       title="개업일"
-      description="실제로 확인된 개업일만 입력합니다. 서비스 등록일로 대신하지 않습니다. 개업 후 30일 동안 OPEN으로 표시됩니다."
+      description="해당 업소·지점이 일반 손님을 처음 받은 날로 확인된 날짜만 입력합니다. 개업 예정일, 사업자 등록일, 인허가일, 서비스 등록일로 대신하지 않습니다. 개업 후 30일 동안 OPEN으로 표시됩니다."
     >
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <TextInput
           label="개업일"
+          description="일 단위로 확정할 수 없으면 비워 둡니다. 같은 업소가 이전하거나 재영업해도 최초 개업일을 유지합니다."
           type="date"
           max={todayInKorea()}
           {...register('openedOn')}
@@ -399,7 +400,8 @@ export function OpeningSection({ form }: SectionProps) {
         />
         <TextInput
           label="확인 출처"
-          placeholder="운영사 공지, 현장 확인 등"
+          placeholder="예: 공식 SNS 공지 — 성수점 3월 2일부터 영업"
+          description="출처 유형과 지점·날짜를 확인한 내용을 적습니다. 공개 근거 링크가 있으면 함께 남깁니다."
           {...register('openingSource')}
           error={formState.errors.openingSource?.message}
         />

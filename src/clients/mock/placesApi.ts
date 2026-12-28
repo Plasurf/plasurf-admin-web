@@ -284,6 +284,10 @@ function stateErrors(next: Draft, write: PlaceWrite, previous: MockPlaceRecord |
 
   // 개업일과 출처: 변경 후 한쪽만 남으면 값이 없는 쪽에 REQUIRED
   if (!!next.openedOn !== !!next.openingSource) push(next.openedOn ? 'openingSource' : 'openedOn', 'REQUIRED');
+  // 수정에서 저장된 개업일과 다른 날짜를 보내면 같은 요청에 출처도 있어야 한다. 같은 날짜면 생략할 수 있다 (plasurf-docs #128).
+  if (previous && typeof write.openedOn === 'string' && write.openedOn !== previous.openedOn) {
+    if (write.openingSource === undefined) push('openingSource', 'REQUIRED');
+  }
 
   // photoId는 이 장소에 연결된 사진만
   for (const item of write.photos ?? []) {
