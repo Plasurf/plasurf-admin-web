@@ -35,13 +35,13 @@
 - **사진 업로드**: 발급 요청의 `contentType`은 `image/jpeg`·`image/png`·`image/webp`, `sizeBytes`는 20MiB(20,971,520바이트) 이하. 그 밖의 형식은 `400 IMAGE_INVALID`(`contentType`의 `UNSUPPORTED_TYPE`), 초과는 `sizeBytes`의 `TOO_LARGE`. HEIC는 화면에서 업로드 전에 막고 기기에서 변환해 올리도록 안내한다. 업로드 뒤 애니메이션 이미지는 `errorCode: UNSUPPORTED_TYPE`, 가로 × 세로 50,000,000픽셀 초과는 `TOO_LARGE`, 손상·변환 실패는 `PROCESSING_FAILED`.
 - **증빙 사진**: `GET /report-snapshots/{snapshotId}`의 `photos`는 신고 당시 표시 순서의 `{ id, accessPath }`(없으면 빈 배열, 프로필은 최대 1장). `accessPath`는 `/report-snapshots/{snapshotId}/photos/{photoId}`이고, 어댑터가 관리 API 기본 주소(`/api/v1` 포함) 뒤에 붙여 이미지 주소(`url`)로 바꾼다. 화면은 그 주소만 쓴다. 열람 경로는 `302`로 최대 2분 서명 URL에 연결되며, 증빙 조회와 같은 보관 조건을 적용한다(그 증빙에 없는 사진은 `404`). mock 어댑터는 같은 경로를 가짜 서버의 사진 열람으로 풀어 이미지 주소를 얻는다.
 - **장소 소개**: `PlaceWrite.description`(선택, 문자열 또는 `null`), 응답은 `place.description`(없으면 `null`). 앞뒤 공백 제거·NFC 정규화 후 최대 500자, 넘으면 `400 PLACE_INVALID`의 `description` `TOO_LONG`. 등록에서 생략하면 비우고, 수정에서 생략하면 유지한다.
-- **장소 입력 오류**(plasurf-docs #104·#110·#112): 등록의 `name`·`position`·`categoryCodes`·`primaryCategoryCode` 누락과 수정의 `expectedVersion` 누락은 `400 VALIDATION_FAILED`(`fieldErrors` 없음). 그 밖의 값 오류는 `400 PLACE_INVALID`의 `fieldErrors`:
+- **장소 입력 오류**(plasurf-docs #104·#110·#112·#128): 등록의 `name`·`position`·`categoryCodes`·`primaryCategoryCode` 누락과 수정의 `expectedVersion` 누락은 `400 VALIDATION_FAILED`(`fieldErrors` 없음). 그 밖의 값 오류는 `400 PLACE_INVALID`의 `fieldErrors`:
   - 이름: 정규화 후 비면 `name` `REQUIRED`, 100자를 넘으면 `TOO_LONG`. 좌표 범위 밖은 `position` `OUT_OF_RANGE`. 상세 위치 100자 초과는 `locationDetail` `TOO_LONG`.
   - 분류: 빈 카테고리 목록은 `categoryCodes` `REQUIRED`, 같은 코드 반복은 `DUPLICATE`, 형식이 틀리거나 없거나 중지된 분류를 새로 붙이면 `categoryCodes`·`labelCodes` `UNSUPPORTED_VALUE`. 대표가 목록에 없거나 형식이 틀리거나 새 대표가 없거나 중지됐으면 `primaryCategoryCode` `UNSUPPORTED_VALUE`.
   - 영업 상태: 허용하지 않는 값은 `businessStatus` `UNSUPPORTED_VALUE`. 확인 출처·시각이 없으면 각각 `REQUIRED`, 확인 시각이 미래면 `businessStatusVerifiedAt` `UNSUPPORTED_VALUE`. 저장된 확인 정보를 `null`로 지우려 하면 해당 필드 `REQUIRED`(둘 다 비어 있고 상태 변경이 없으면 `null` 허용).
-  - 개업: 한쪽만 남으면 값이 없는 쪽 `REQUIRED`, 한국 날짜 기준 오늘보다 늦은 개업일은 `openedOn` `UNSUPPORTED_VALUE`(개업 예정일은 저장하지 않는다).
+  - 개업: 한쪽만 남으면 값이 없는 쪽 `REQUIRED`, 한국 날짜 기준 오늘보다 늦은 개업일은 `openedOn` `UNSUPPORTED_VALUE`(개업 예정일은 저장하지 않는다). 수정에서 저장된 개업일과 다른 날짜를 보내면서 출처를 생략하면 `openingSource` `REQUIRED`(같은 날짜면 생략 가능, 출처만 수정 가능). 화면은 개업일이나 출처가 바뀌면 둘을 함께 보낸다.
   - 사진: 5장 초과 `TOO_MANY`, 같은 사진·업로드 반복 `DUPLICATE`, 이 장소에 없는 `photoId` `UNKNOWN_PHOTO`(모두 `photos`).
-  - 수정의 검사 순서: 본문만으로 판단할 수 있는 값 오류 → 장소 조회 → 편집 버전(`409`) → 저장된 상태가 필요한 오류(분류 상태, 확인 정보 삭제, 사진 연결). mock도 같은 순서다.
+  - 수정의 검사 순서: 본문만으로 판단할 수 있는 값 오류 → 장소 조회 → 편집 버전(`409`) → 저장된 상태가 필요한 오류(분류 상태, 확인 정보 삭제, 개업일 변경 시 출처, 사진 연결). mock도 같은 순서다.
   - 화면은 대부분 제출 전에 막고(이름 100자, 미래 날짜, 기록된 확인 정보 삭제 포함), 서버가 거절하면 필드와 코드 조합으로 안내한다(`placeErrorMessage`).
 - **주소 공백**(plasurf-docs #112): 유니코드 `White_Space`(U+00A0·U+0085 포함)를 공백으로 보고 앞뒤를 지우고 내부 공백 구간을 한 칸으로 바꾼다(`normalizeAddress`).
 - **신고 목록**: `GET /reports`는 접수 시각 → ID 내림차순. 항목에 `ownerProfileIdAtReport`(신고 당시 소유 프로필)가 있고, `ownerProfileId`로 그 프로필 자체와 그 프로필이 작성한 게시글·대표 리뷰의 신고를 찾는다. 프로필 조치의 근거 신고를 고를 때 쓴다.

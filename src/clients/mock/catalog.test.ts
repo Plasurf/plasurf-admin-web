@@ -206,6 +206,35 @@ describe('mock 장소 등록·수정', () => {
     expect(today.openedOn).toBe(todayInKorea());
   });
 
+  it('수정에서 저장된 개업일과 다른 날짜를 보내면서 출처를 생략하면 openingSource REQUIRED (plasurf-docs #128)', async () => {
+    const backend = await signedIn();
+    const { place } = await backend.places.create({ ...NEW_PLACE, openedOn: '2026-01-01', openingSource: '매장 공지' });
+
+    const noSource = await failure(patch(backend, place.id, { openedOn: '2026-01-02' }));
+    expect([noSource.code, noSource.fieldErrors]).toEqual([
+      'PLACE_INVALID',
+      [{ field: 'openingSource', code: 'REQUIRED' }],
+    ]);
+    expect((await backend.places.get(place.id)).openedOn).toBe('2026-01-01');
+
+    // 같은 날짜는 출처를 생략할 수 있고, 출처만 고칠 수도 있다
+    await patch(backend, place.id, { openedOn: '2026-01-01' });
+    await patch(backend, place.id, { openingSource: '매장 공지와 운영자 답변' });
+    // 다른 날짜는 기존과 같은 출처 문구를 함께 보내도 된다
+    const moved = await patch(backend, place.id, { openedOn: '2026-01-02', openingSource: '매장 공지와 운영자 답변' });
+    expect([moved.openedOn, moved.openingSource]).toEqual(['2026-01-02', '매장 공지와 운영자 답변']);
+    // 정확한 날짜를 확인할 수 없으면 둘 다 null로 비운다
+    const cleared = await patch(backend, place.id, { openedOn: null, openingSource: null });
+    expect([cleared.openedOn, cleared.openingSource]).toEqual([null, null]);
+  });
+
+  it('개업일 출처 누락은 편집 버전이 일치한 뒤에 검사한다 (plasurf-docs #128)', async () => {
+    const backend = await signedIn();
+    const { place } = await backend.places.create({ ...NEW_PLACE, openedOn: '2026-01-01', openingSource: '매장 공지' });
+    const stale = await failure(backend.places.update(place.id, { openedOn: '2026-01-02', expectedVersion: 'stale' }));
+    expect(stale.code).toBe('PLACE_VERSION_CONFLICT');
+  });
+
   it('등록 필수 필드 누락은 VALIDATION_FAILED, fieldErrors 없음 (plasurf-docs #110)', async () => {
     const backend = await signedIn();
     const { position: _position, ...noPosition } = NEW_PLACE;
